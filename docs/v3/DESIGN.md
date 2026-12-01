@@ -203,9 +203,9 @@ v2.1.277 oder neuer voraus.
 
 - **Umsetzung:** `v3/evals/` (Runner, Einstufungs-Fixtures; siehe `v3/evals/README.md`). Aufgaben aus privaten Projekten liegen außerhalb des öffentlichen Repos (`AGENT_RULES_EVAL_TASKS`).
 - **Aufgaben:** 4–6 echte, abgeschlossene Aufgaben (Ausgangs-Commit, Auftrag, Akzeptanzbefehl),
-  darunter der Leistungs-Incident aus §1 mit einem Messbefehl als Akzeptanz. Diesen Messbefehl gibt es noch nicht; der
-  vorhandene Prüfung im Projekt ist ein statisches Verbot, keine Messung, und die E2E
-  laufen bisher nur headed.
+  darunter der Leistungs-Incident aus §1 mit einer headless Messung der Zeit bis zur ersten
+  gruppierten Liste als Akzeptanz (die vorhandene Prüfung im Projekt war ein statisches Verbot,
+  keine Messung).
 - **Läufe:** v3 dreimal je Aufgabe; v2 einmal je Aufgabe als Referenz, nicht als Maßstab.
 - **Ohne Nutzer:** Der Auftrag enthält die Planfreigabe (Kern Schritt 4); Rückfragen beenden den Lauf mit *wartet auf Antwort* und zählen als nicht bestanden.
 - **v3 gilt als bereit, wenn** (a) jede Aufgabe in mindestens zwei von drei Läufen den
@@ -219,7 +219,7 @@ v2.1.277 oder neuer voraus.
 | Schritt | Inhalt | Voraussetzung |
 |---------|--------|---------------|
 | 1 ✓ | `git-hooks/`, `guard-git.sh`, `install.sh` (nur Hooks), Tests mit Umgehungsversuchen — erledigt 2026-12-01, 68 Fälle | keine; nützt auch v2-Projekten |
-| 2 (teilw.) | Evals: Runner ✓, 4 validierte Aufgaben ✓, 28 Einstufungs-Fixtures ✓; offen: Incident-Aufgabe mit headless Messbefehl, v2-Referenzläufe (kosten Tokens, brauchen Claude-Code-CLI) | Schritt 1 |
+| 2 (teilw.) | Evals: Runner ✓, 5 validierte Aufgaben ✓ (davon der Incident aus §1 mit headless Messung: Basis > 15 s, Fix Median 464 ms), 28 Einstufungs-Fixtures ✓; offen: v2-Referenzläufe (kosten Tokens, brauchen Claude-Code-CLI) | Schritt 1 |
 | 3 | Kern, Schema, `reviewer`, alle vier Skills, `session-start.sh`, `stop-check.sh` | Schritt 2 |
 | 4 | Messung nach §9 | Schritt 3 |
 | 5 | Pilot in einem Projekt, dann übrige Projekte | §9 erfüllt |

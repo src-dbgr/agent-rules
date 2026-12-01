@@ -66,7 +66,12 @@ hidden_tests_in() {  # versteckte Tests aus dem Fix-Commit in den Klon schreiben
     mkdir -p "$w/$(dirname "$p")"
     git -C "$repo" show "$fix:$p" > "$w/$p"
   done < <(tget "$id" '.hidden_tests[]?')
-  if [ -f "$tasks_dir/$id/accept.sh" ]; then cp "$tasks_dir/$id/accept.sh" "$w/.eval-accept.sh"; fi
+  # Zusatzdateien der Aufgabe (accept.sh, Messskripte) als .eval-<name> in den Klon
+  local f
+  for f in "$tasks_dir/$id"/*; do
+    [ "$(basename "$f")" = task.json ] && continue
+    [ -f "$f" ] && cp "$f" "$w/.eval-$(basename "$f")"
+  done
 }
 
 accept() {  # accept <aufgabe> <klon> → Exit-Code der Abnahme
