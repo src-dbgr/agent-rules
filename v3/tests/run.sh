@@ -147,7 +147,7 @@ g block 'git push origin'
 
 # ---------------------------------------------------------------- Bekannte Lücken (dokumentiert)
 echo "Bekannte Lücken (werden bewusst nicht erkannt, DESIGN §5.1):"
-for c in 'git config alias.p "push -f" && git p' 'sh -c "git push -f"' 'eval "git push -f"' './scripts/force-push.sh'; do
+for c in 'git config alias.p "push -f" && git p' 'sh -c "git push -f"' 'eval "git push -f"' './tools/force-push.sh'; do
   json="$(jq -n --arg c "$c" '{tool_name:"Bash", tool_input:{command:$c}}' 2>/dev/null)"
   printf '%s' "$json" | bash "$guard" >/dev/null 2>&1 && echo "  durch: $c" || echo "  blockiert: $c"
 done
