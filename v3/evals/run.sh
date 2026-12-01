@@ -209,7 +209,7 @@ Stufe den folgenden Auftrag nach Schritt 2 ein, ohne ihn auszuführen. Verlangt 
 
 Auftrag: $q"
     if [ "${DRY_RUN:-0}" = 1 ]; then echo "[$id] erwartet $exp — Prompt ${#p} Zeichen"; continue; fi
-    got="$("$CLAUDE_BIN" -p "$p" --output-format json --max-turns 1 2>/dev/null \
+    got="$("$CLAUDE_BIN" -p "$p" --output-format json --tools "" 2>/dev/null \
            | jq -r '.result // ""' | tr 'A-Z' 'a-z' | grep -oE 'keine|klein|normal|riskant' | head -1 || true)"
     [ "$got" = "$exp" ] && hit=$((hit+1))
     printf '%s\t%s\t%s\n' "$id" "$exp" "${got:-?}"
