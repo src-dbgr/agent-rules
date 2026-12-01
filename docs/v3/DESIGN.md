@@ -59,7 +59,7 @@ agent-rules/
 ```
 
 Bewusst nicht enthalten: `researcher` (Claude Code bringt `Explore` mit), Freigabe-Token,
-`doctor`, Lock-Hash, Cursor-Adapter (erst nach Entscheidung §12.1).
+`doctor`, Lock-Hash, Cursor-Adapter (zurückgestellt, §12.1).
 
 ## 4. Was aus v2 wird
 
@@ -86,7 +86,7 @@ Bewusst nicht enthalten: `researcher` (Claude Code bringt `Explore` mit), Freiga
 | Regel (Kern) | git-Hook | Claude Code | Cursor |
 |--------------|----------|-------------|--------|
 | §Nie: Geheimnisse | `pre-commit` (gitleaks; fehlt gitleaks → blockiert) | — | — |
-| §Nie: Hook umgehen | — | `guard-git.sh`: `--no-verify`, `core.hooksPath`, `-c core.hooksPath` | offen (§12.1) |
+| §Nie: Hook umgehen | — | `guard-git.sh`: `--no-verify`, `core.hooksPath`, `-c core.hooksPath` | zurückgestellt (§12.1) |
 | §Nur auf Anordnung: Force-Push, geschützter Branch, Remote-Branch löschen | `pre-push` | `guard-git.sh` | offen |
 | §Nur auf Anordnung: `branch -D`, pauschales Verwerfen (`reset --hard`, `checkout -- .`, `restore .`, `clean -f`, `stash drop`) | — (`pre-push` sieht das nicht) | `guard-git.sh` | offen |
 | §Nur auf Anordnung: Mergen, Release, Tests abschwächen, Hooks ändern | — | `permissions.deny` auf Hook-Pfade; Rest Prosa | Prosa |
@@ -98,8 +98,8 @@ Grenzen, die das Dokument nicht beschönigt:
 
 - **Server:** Für das private Repo `src-dbgr/tab-organizer-new` liefert die Rulesets-API 403
   „Upgrade to GitHub Pro or make this repository public“ (geprüft 2026-12-01). Push Protection
-  für private Repos braucht laut GitHub-Doku Secret Protection. Ohne Entscheidung §12.3 gibt
-  es keine Serverschicht; CI auf Pull Requests ist dann ein Signal, kein Zwang.
+  für private Repos braucht laut GitHub-Doku Secret Protection. Entschieden (§12.3): Die Lücke
+  wird akzeptiert, es gibt keine Serverschicht; CI auf Pull Requests ist dann ein Signal, kein Zwang.
 - **git-Hooks:** pro Clone installiert (`install.sh`), mit `--no-verify` umgehbar.
 - **Agent-Hooks:** Musterprüfungen sind umgehbar (`+main`, `HEAD:main`, Aliase, Skripte).
   Claude Code blockiert nur bei Exit 2; `guard-git.sh` fängt eigene Fehler ab und endet dann
@@ -210,8 +210,8 @@ v2.1.277 oder neuer voraus.
 |---------|--------|---------------|
 | 1 | `git-hooks/`, `guard-git.sh`, `install.sh` (nur Hooks), Tests mit Umgehungsversuchen | keine; nützt auch v2-Projekten |
 | 2 | Evals: Runner, Aufgaben, `perf:popup` headless, Einstufungs-Fixtures, v2-Referenzläufe | Schritt 1 |
-| 3 | Kern, Schema, `reviewer`, alle vier Skills, `session-start.sh`, `stop-check.sh` | §12.1, §12.2 |
-| 4 | Messung nach §9; bei Bedarf Cursor-Adapter | Schritt 3 |
+| 3 | Kern, Schema, `reviewer`, alle vier Skills, `session-start.sh`, `stop-check.sh` | Schritt 2 |
+| 4 | Messung nach §9 | Schritt 3 |
 | 5 | Pilot `tab-organiser-extension`, dann übrige Projekte | §9 erfüllt |
 
 ## 11. Revisionen und Konsistenzprüfung
@@ -263,12 +263,19 @@ v2.1.277 oder neuer voraus.
 Weiter ungeprüft: Cursor-Verhalten (§5.1), `onFailure` und Versionsangaben aus dem Review (§5.1, §8).
 Diese Prüfung zeigt Widerspruchsfreiheit der Texte, nicht, dass Agenten sie befolgen (§9).
 
-## 12. Offene Entscheidungen
+## 12. Entscheidungen
 
-1. **Hauptwerkzeug:** Claude Code oder Cursor zuerst? *(vor Schritt 3)*
-2. **Sprache:** Normtext Deutsch oder Englisch? *(vor Schritt 3)*
-3. **GitHub:** Lücke akzeptieren (Annahme dieses Entwurfs), GitHub Pro für Branch-Protection,
-   oder Repos öffentlich?
+Entschieden am 2026-12-01:
+
+1. **Hauptwerkzeug: Claude Code.** Cursor-Adapter und die Cursor-Spalte in §5.1 sind
+   zurückgestellt, bis v3 nach §9 bereit ist.
+2. **Sprache: Deutsch** für Kern, Skills und Agent-Definitionen; Befehle, Pfade und
+   Konfigurationsschlüssel bleiben englisch.
+3. **GitHub: Lücke akzeptiert.** Keine Serverschicht; Durchsetzung nur über git-Hooks und
+   Claude-Code-Hooks, beide lokal umgehbar (§5.1).
+
+Offen:
+
 4. **TLA+-Spezifikation:** archivieren oder streichen?
 
 ## Quellen
