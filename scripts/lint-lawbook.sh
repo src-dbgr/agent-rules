@@ -635,6 +635,9 @@ def chk_links(c):
             if anchor.lower() not in anchors_of(hit):
                 c.bad("%s:%d" % (f, no), "Anker #%s fehlt in %s" % (anchor, hit))
     for f in md_files():
+        # docs/v3/ beschreibt eine geplante Struktur; ihre Pfade existieren noch nicht.
+        if f.startswith("docs/v3/"):
+            continue
         for no, ln in code_stripped(f):
             for m in MDLINK_RX.finditer(ln):
                 check_ref(f, no, m.group(1))
