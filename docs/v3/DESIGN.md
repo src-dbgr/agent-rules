@@ -58,6 +58,10 @@ agent-rules/
 └── tests/                      # Hook-Tests inkl. Umgehungsversuche
 ```
 
+Bis zur Freigabe liegt der Code unter `v3/` (`v3/git-hooks/`, `v3/hooks/`, `v3/install.sh`,
+`v3/tests/run.sh`) und ist von den v2-Prüfungen ausgenommen (`manifest.json`, `exclude_globs`);
+die CI führt `v3/tests/run.sh` als eigenen Schritt aus.
+
 Bewusst nicht enthalten: `researcher` (Claude Code bringt `Explore` mit), Freigabe-Token,
 `doctor`, Lock-Hash, Cursor-Adapter (zurückgestellt, §12.1).
 
@@ -144,6 +148,11 @@ ist also frei) und Ziel in `protected_branches`.
 Kern §Nie und die in §5.1 genannten lokalen Befehle. Gezieltes Zurücksetzen einzelner Dateien
 (`git restore <pfad>`, `git checkout -- <pfad>`) lässt er durch.
 
+Bekannte Lücken von `guard-git.sh` (in `v3/tests/run.sh` dokumentiert): git-Aliase und Skripte,
+die git aufrufen, werden nicht erkannt; Commit-Nachrichten, die `--no-verify` als Text enthalten,
+werden fälschlich blockiert. Force-Push und Push auf geschützte Branches fängt `pre-push` trotzdem
+ab, solange niemand `--no-verify` verwendet.
+
 Es gibt **keine** Freigabedatei. Den Umgang mit jeder blockierten Aktion regelt Kern §Hooks und
 Berechtigungen.
 
@@ -208,7 +217,7 @@ v2.1.277 oder neuer voraus.
 
 | Schritt | Inhalt | Voraussetzung |
 |---------|--------|---------------|
-| 1 | `git-hooks/`, `guard-git.sh`, `install.sh` (nur Hooks), Tests mit Umgehungsversuchen | keine; nützt auch v2-Projekten |
+| 1 ✓ | `git-hooks/`, `guard-git.sh`, `install.sh` (nur Hooks), Tests mit Umgehungsversuchen — erledigt 2026-12-01, 68 Fälle | keine; nützt auch v2-Projekten |
 | 2 | Evals: Runner, Aufgaben, `perf:popup` headless, Einstufungs-Fixtures, v2-Referenzläufe | Schritt 1 |
 | 3 | Kern, Schema, `reviewer`, alle vier Skills, `session-start.sh`, `stop-check.sh` | Schritt 2 |
 | 4 | Messung nach §9 | Schritt 3 |

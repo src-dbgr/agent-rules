@@ -264,6 +264,14 @@ jobs:
           done
           exit "$rc"
 
+      # --- v3-Entwurf: Hooks (Fahrplan-Schritt 1) ----------------------------
+      - name: v3 — git-Hooks, guard-git.sh, install.sh
+        id: v3hooks
+        run: |
+          set -uo pipefail
+          for f in v3/install.sh v3/hooks/*.sh v3/git-hooks/* v3/tests/run.sh; do bash -n "$f" || exit 1; done
+          bash v3/tests/run.sh
+
       # --- Auswertung --------------------------------------------------------
       - name: Zusammenfassung und Ausgang
         if: always()
@@ -280,6 +288,7 @@ jobs:
             [kommandos]="${{ steps.commands.outcome }}"
             [nachweise]="${{ steps.proofs.outcome }}"
             [shell-syntax]="${{ steps.shellsyntax.outcome }}"
+            [v3-hooks]="${{ steps.v3hooks.outcome }}"
           )
           fail=0
           { echo "## Gesetzbuch-CI"; echo ""; echo "| Schritt | Ergebnis |"; echo "|---|---|"; } >> "$GITHUB_STEP_SUMMARY"

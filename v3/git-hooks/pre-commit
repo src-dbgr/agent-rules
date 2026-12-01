@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# agent-rules v3 — pre-commit (DESIGN §5.1, Kern §Nie: Geheimnisse)
+#
+# Scannt die gestagten Änderungen mit gitleaks. Fehlt gitleaks, wird blockiert:
+# ein nicht gelaufener Scan ist kein bestandener Scan.
+
+set -u
+fail() { printf 'agent-rules pre-commit: %s\n' "$*" >&2; exit 1; }
+trap 'fail "interner Fehler in Zeile $LINENO — Commit vorsichtshalber blockiert"' ERR
+
+command -v gitleaks >/dev/null 2>&1 \
+  || fail "gitleaks fehlt — Commit blockiert. Installieren: brew install gitleaks"
+
+# gitleaks >= 8.19: "gitleaks git --staged"; ältere Versionen: "gitleaks protect --staged".
+if gitleaks git --help 2>&1 | grep -q -- '--staged'; then
+  set +e; gitleaks git --staged --redact --no-banner; rc=$?; set -e
+else
+  set +e; gitleaks protect --staged --redact --no-banner; rc=$?; set -e
+fi
+
+case "$rc" in
+  0) exit 0 ;;
+  1) fail "gitleaks hat mögliche Geheimnisse in den gestagten Änderungen gefunden — Commit blockiert." ;;
+  *) fail "gitleaks endete mit Exit $rc — Commit blockiert." ;;
+esac
