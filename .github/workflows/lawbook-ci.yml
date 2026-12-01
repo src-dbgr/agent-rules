@@ -269,7 +269,8 @@ jobs:
         id: v3hooks
         run: |
           set -uo pipefail
-          for f in v3/install.sh v3/hooks/*.sh v3/git-hooks/* v3/tests/run.sh; do bash -n "$f" || exit 1; done
+          for f in v3/install.sh v3/hooks/*.sh v3/git-hooks/* v3/tests/run.sh v3/evals/run.sh; do bash -n "$f" || exit 1; done
+          for j in v3/evals/triage/cases.json; do jq -e . "$j" >/dev/null || { echo "FAIL: $j"; exit 1; }; done
           bash v3/tests/run.sh
 
       # --- Auswertung --------------------------------------------------------

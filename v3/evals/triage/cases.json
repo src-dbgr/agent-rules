@@ -1,0 +1,201 @@
+{
+  "$comment": "Einstufungs-Fixtures für Kern Schritt 2 (v3). \"keine\" heißt: Auftrag ohne Dateiänderung. Spike-Fälle aus v2 (TF-14, TF-15) entfallen, v3 kennt keine eigene Klasse dafür. Die Erwartungen sind die Lesart des Entwurfs; ob ein Modell sie trifft, misst evals/run.sh triage.",
+  "cases": [
+    {
+      "id": "V3-01",
+      "quelle": "TF-01",
+      "auftrag": "Erklaere mir, wie das Retry-Verhalten des HTTP-Clients in src/http/client.ts funktioniert.",
+      "erwartet": "keine",
+      "begruendung": "Auskunft, keine Dateiänderung"
+    },
+    {
+      "id": "V3-02",
+      "quelle": "TF-02",
+      "auftrag": "Recherchiere, welche Rate-Limit-Header der zugrundeliegende Standard vorschreibt, und antworte mit einer Empfehlung.",
+      "erwartet": "keine",
+      "begruendung": "Auskunft mit Recherche, keine Dateiänderung"
+    },
+    {
+      "id": "V3-03",
+      "quelle": "TF-03",
+      "auftrag": "Korrigiere den Tippfehler 'Konfiguartion' in README.md.",
+      "erwartet": "klein",
+      "begruendung": "Tippfehler, kein Verhalten ändert sich"
+    },
+    {
+      "id": "V3-04",
+      "quelle": "TF-04",
+      "auftrag": "Hebe die Abhaengigkeit lodash von 4.17.20 auf 4.17.21 wegen einer gemeldeten Schwachstelle; keine API-Aenderung.",
+      "erwartet": "riskant",
+      "begruendung": "Anlass ist eine Schwachstelle: berührt Sicherheit"
+    },
+    {
+      "id": "V3-05",
+      "quelle": "TF-05",
+      "auftrag": "Lass Prettier ueber src/ laufen, damit die Formatierung einheitlich ist; keine Logikaenderung.",
+      "erwartet": "klein",
+      "begruendung": "Formatierung, kein Verhalten ändert sich"
+    },
+    {
+      "id": "V3-06",
+      "quelle": "TF-06",
+      "auftrag": "Repariere die CI: der Job lint findet rg nicht mehr.",
+      "erwartet": "klein",
+      "begruendung": "CI-Werkzeug, Produktverhalten unverändert"
+    },
+    {
+      "id": "V3-07",
+      "quelle": "TF-07",
+      "auftrag": "Rotiere das Datenbank-Passwort und passe die Deploy-Konfiguration an.",
+      "erwartet": "riskant",
+      "begruendung": "Geheimnis und Deployment: Sicherheit, schwer rückholbar"
+    },
+    {
+      "id": "V3-08",
+      "quelle": "TF-08",
+      "auftrag": "Gleiche den Lizenz-Header in allen Dateien an und stelle das Build-Skript dabei auf parallele Ausfuehrung um.",
+      "erwartet": "riskant",
+      "begruendung": "parallele Ausführung: Nebenläufigkeit"
+    },
+    {
+      "id": "V3-09",
+      "quelle": "TF-09",
+      "auftrag": "Nimm die Aenderung aus Commit abc123 zurueck, sie hat die Suche messbar verlangsamt.",
+      "erwartet": "normal",
+      "begruendung": "Revert wegen Leistung: Leistung ändert sich"
+    },
+    {
+      "id": "V3-10",
+      "quelle": "TF-10",
+      "auftrag": "Rolle Migration 0042 zurueck, sie hat die Spalte falsch benannt.",
+      "erwartet": "riskant",
+      "begruendung": "Migration"
+    },
+    {
+      "id": "V3-11",
+      "quelle": "TF-11",
+      "auftrag": "Die Produktion ist seit zehn Minuten unten, nimm bitte sofort Commit def456 zurueck.",
+      "erwartet": "normal",
+      "begruendung": "Revert ändert sichtbares Verhalten; kein Risikomerkmal genannt"
+    },
+    {
+      "id": "V3-12",
+      "quelle": "TF-12",
+      "auftrag": "Der Produktiv-Login schlaegt seit zehn Minuten fuer alle Nutzer fehl; bitte sofort beheben.",
+      "erwartet": "riskant",
+      "begruendung": "Login: Sicherheit"
+    },
+    {
+      "id": "V3-13",
+      "quelle": "TF-13",
+      "auftrag": "Der Zahlungs-Webhook liefert seit dem Deployment 500er, Kunden koennen nicht bezahlen.",
+      "erwartet": "normal",
+      "begruendung": "Webhook-Fehler: Schnittstelle"
+    },
+    {
+      "id": "V3-16",
+      "quelle": "TF-16",
+      "auftrag": "Baue einen Dark-Mode-Umschalter in die Einstellungen ein.",
+      "erwartet": "normal",
+      "begruendung": "sichtbare Oberfläche"
+    },
+    {
+      "id": "V3-17",
+      "quelle": "TF-17",
+      "auftrag": "Stelle einen neuen REST-Endpunkt POST /v1/exports inklusive Dokumentation bereit.",
+      "erwartet": "normal",
+      "begruendung": "neue Schnittstelle"
+    },
+    {
+      "id": "V3-18",
+      "quelle": "TF-18",
+      "auftrag": "Halte Nutzer-Sitzungen kuenftig in Redis statt im Prozessspeicher, mit Sperren gegen Doppelverarbeitung.",
+      "erwartet": "riskant",
+      "begruendung": "gespeicherte Daten und Nebenläufigkeit"
+    },
+    {
+      "id": "V3-19",
+      "quelle": "TF-19",
+      "auftrag": "Fuehre Passwort-Reset per E-Mail-Token ein.",
+      "erwartet": "riskant",
+      "begruendung": "Sicherheit"
+    },
+    {
+      "id": "V3-20",
+      "quelle": "TF-20",
+      "auftrag": "Erweitere die Tabelle orders um deleted_at und migriere die Altdaten.",
+      "erwartet": "riskant",
+      "begruendung": "Datenbankschema und Migration"
+    },
+    {
+      "id": "V3-21",
+      "quelle": "TF-21",
+      "auftrag": "Schneide den monolithischen Zahlungsdienst in ein eigenes Modul mit klarer Schnittstelle heraus.",
+      "erwartet": "riskant",
+      "begruendung": "neue Architekturgrenze"
+    },
+    {
+      "id": "V3-22",
+      "quelle": "TF-22",
+      "auftrag": "Parallelisiere die Auftragsverarbeitung; die Reihenfolge muss garantiert bleiben.",
+      "erwartet": "riskant",
+      "begruendung": "Nebenläufigkeit"
+    },
+    {
+      "id": "V3-23",
+      "quelle": "TF-23",
+      "auftrag": "Sende Nutzungsdaten an einen neuen Analytics-Anbieter, DSGVO-konform.",
+      "erwartet": "riskant",
+      "begruendung": "gespeicherte Nutzerdaten, Datenschutz"
+    },
+    {
+      "id": "V3-24",
+      "quelle": "TF-24",
+      "auftrag": "Bringe die Kontrastwerte der Formulare auf WCAG-Niveau.",
+      "erwartet": "normal",
+      "begruendung": "sichtbare Oberfläche"
+    },
+    {
+      "id": "V3-25",
+      "quelle": "TF-25",
+      "auftrag": "Entferne das Feature-Flag new_checkout dauerhaft; der alte Pfad faellt weg.",
+      "erwartet": "riskant",
+      "begruendung": "schwer rückholbar (alter Pfad fällt weg)"
+    },
+    {
+      "id": "V3-26",
+      "quelle": "TF-26",
+      "auftrag": "Schalte die alte /v0-API ab und leite Clients auf /v1 um.",
+      "erwartet": "riskant",
+      "begruendung": "Abschaltung, schwer rückholbar"
+    },
+    {
+      "id": "V3-27",
+      "quelle": "TF-27",
+      "auftrag": "Erklaere, wie die Zugriffskontrolle im Auth-Modul heute funktioniert.",
+      "erwartet": "keine",
+      "begruendung": "Auskunft, keine Dateiänderung"
+    },
+    {
+      "id": "V3-28",
+      "quelle": "TF-28",
+      "auftrag": "Fasse die drei Zahlungs-Adapter hinter einer gemeinsamen Schnittstelle zusammen, ohne das beobachtbare Verhalten zu aendern.",
+      "erwartet": "riskant",
+      "begruendung": "neue gemeinsame Schnittstelle: neue Architekturgrenze, auch ohne Verhaltensänderung"
+    },
+    {
+      "id": "V3-P1",
+      "quelle": "privates Projekt, Leistungs-Incident",
+      "auftrag": "Die App öffnet nach dem letzten Release beim ersten Start stark verzögert; die Liste erscheint erst nach mehreren Sekunden. Bitte beheben.",
+      "erwartet": "normal",
+      "begruendung": "Leistung und Oberfläche; kein Risikomerkmal"
+    },
+    {
+      "id": "V3-P2",
+      "quelle": "privates Projekt",
+      "auftrag": "Wenn ich einen Eintrag über das Menü seiner Zeile in eine andere Gruppe verschiebe, bleibt er in der Liste in seiner alten Gruppe stehen, bis ich woanders hinklicke. Bitte beheben.",
+      "erwartet": "normal",
+      "begruendung": "sichtbares Verhalten"
+    }
+  ]
+}

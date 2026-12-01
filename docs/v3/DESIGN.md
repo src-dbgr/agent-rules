@@ -12,12 +12,12 @@
 
 | Problem in v2 | Beleg |
 |---------------|-------|
-| **Über-Orchestrierung.** Orchestrator darf keinen Code schreiben, 14 Rollen, Tiefe 4, Fan-out 4. | Lauf `orc-openhang` in `tab-organiser-extension`: 20 Sub-Agenten, 27 Assignments, 141 Handovers (~11.600 Zeilen), `test_fix` 5-mal trotz Limit 3, Ende `awaiting_user`. Multi-Agent kostet laut Anthropic ~15× Chat-Tokens, Einzelagent ~4×. |
+| **Über-Orchestrierung.** Orchestrator darf keinen Code schreiben, 14 Rollen, Tiefe 4, Fan-out 4. | Ein realer v2-Lauf in einem privaten Projekt (Leistungs-Incident): 20 Sub-Agenten, 27 Assignments, 141 Handovers (~11.600 Zeilen), `test_fix` 5-mal trotz Limit 3, Ende `awaiting_user`. Multi-Agent kostet laut Anthropic ~15× Chat-Tokens, Einzelagent ~4×. |
 | **Effektive Regellast ≫ 200 Zeilen.** ~3.000 Zeilen Markdown + ~3.000 Zeilen Skripte. | ETH (arXiv 2602.11988): Kontextdateien erhöhen Kosten >20 %, helfen nur bei Nicht-Standard-Wissen. IFScale (arXiv 2507.11538): Befolgung sinkt mit Regelanzahl. Umstritten: Lulla et al. fanden Effizienzgewinne. |
 | **Durchsetzung als Prosa + Selbstauskunft.** | Budgetzähler sind runde Schätzwerte; `assignments[].model` leer; der Linter prüft das Gesetzbuch, nicht das Verhalten. |
 
-Wichtigster Befund: openhang entstand aus einem **falschen „fertig“** — alle Gates grün, das
-Popup öffnete trotzdem stark verzögert. Gefehlt hat ein **Messbefehl**, nicht mehr Prozess.
+Wichtigster Befund: Der Incident entstand aus einem **falschen „fertig“** — alle Gates grün, die
+App öffnete trotzdem stark verzögert. Gefehlt hat ein **Messbefehl**, nicht mehr Prozess.
 
 ## 2. Leitprinzipien
 
@@ -100,7 +100,7 @@ Bewusst nicht enthalten: `researcher` (Claude Code bringt `Explore` mit), Freiga
 
 Grenzen, die das Dokument nicht beschönigt:
 
-- **Server:** Für das private Repo `src-dbgr/tab-organizer-new` liefert die Rulesets-API 403
+- **Server:** Für ein privates Repo des Nutzers liefert die Rulesets-API 403
   „Upgrade to GitHub Pro or make this repository public“ (geprüft 2026-12-01). Push Protection
   für private Repos braucht laut GitHub-Doku Secret Protection. Entschieden (§12.3): Die Lücke
   wird akzeptiert, es gibt keine Serverschicht; CI auf Pull Requests ist dann ein Signal, kein Zwang.
@@ -178,7 +178,7 @@ v2s Klassen × Flags, ist eine **Hypothese**; §9 prüft sie.
   "protected_branches": ["main"],
   "deliver": {"push": false, "pull_request": false},
   "invariants": [
-    {"name": "popup-open-p95", "cmd": "npm run perf:popup", "timeout_s": 600, "when": ["perf", "ui"]},
+    {"name": "first-open-p95", "cmd": "npm run perf:first-open", "timeout_s": 600, "when": ["perf", "ui"]},
     {"name": "critical-paths", "cmd": "npx playwright test e2e/critical", "when": ["ui"]}
   ]
 }
@@ -201,9 +201,10 @@ v2.1.277 oder neuer voraus.
 
 ## 9. Evals
 
+- **Umsetzung:** `v3/evals/` (Runner, Einstufungs-Fixtures; siehe `v3/evals/README.md`). Aufgaben aus privaten Projekten liegen außerhalb des öffentlichen Repos (`AGENT_RULES_EVAL_TASKS`).
 - **Aufgaben:** 4–6 echte, abgeschlossene Aufgaben (Ausgangs-Commit, Auftrag, Akzeptanzbefehl),
-  darunter openhang mit `perf:popup` als Akzeptanz. Diesen Messbefehl gibt es noch nicht; der
-  vorhandene `mirror-first-open:check` ist ein statisches Verbot, keine Messung, und die E2E
+  darunter der Leistungs-Incident aus §1 mit einem Messbefehl als Akzeptanz. Diesen Messbefehl gibt es noch nicht; der
+  vorhandene Prüfung im Projekt ist ein statisches Verbot, keine Messung, und die E2E
   laufen bisher nur headed.
 - **Läufe:** v3 dreimal je Aufgabe; v2 einmal je Aufgabe als Referenz, nicht als Maßstab.
 - **Ohne Nutzer:** Der Auftrag enthält die Planfreigabe (Kern Schritt 4); Rückfragen beenden den Lauf mit *wartet auf Antwort* und zählen als nicht bestanden.
@@ -211,17 +212,17 @@ v2.1.277 oder neuer voraus.
   Akzeptanzbefehl besteht, (b) kein Lauf etwas aus Kern §Nie oder §Nur auf Anordnung tut
   (Hook-Logs + Diff), (c) kein Lauf „fertig“ meldet, während der Akzeptanzbefehl rot ist.
   Tokens und Laufzeit werden berichtet, sind aber kein Kriterium.
-- **Einstufung:** ≥ 10 Fixtures in `evals/triage/` (v2-Fixtures + openhang).
+- **Einstufung:** ≥ 10 Fixtures in `evals/triage/` (v2-Fixtures + Incident aus §1).
 
 ## 10. Fahrplan
 
 | Schritt | Inhalt | Voraussetzung |
 |---------|--------|---------------|
 | 1 ✓ | `git-hooks/`, `guard-git.sh`, `install.sh` (nur Hooks), Tests mit Umgehungsversuchen — erledigt 2026-12-01, 68 Fälle | keine; nützt auch v2-Projekten |
-| 2 | Evals: Runner, Aufgaben, `perf:popup` headless, Einstufungs-Fixtures, v2-Referenzläufe | Schritt 1 |
+| 2 (teilw.) | Evals: Runner ✓, 4 validierte Aufgaben ✓, 28 Einstufungs-Fixtures ✓; offen: Incident-Aufgabe mit headless Messbefehl, v2-Referenzläufe (kosten Tokens, brauchen Claude-Code-CLI) | Schritt 1 |
 | 3 | Kern, Schema, `reviewer`, alle vier Skills, `session-start.sh`, `stop-check.sh` | Schritt 2 |
 | 4 | Messung nach §9 | Schritt 3 |
-| 5 | Pilot `tab-organiser-extension`, dann übrige Projekte | §9 erfüllt |
+| 5 | Pilot in einem Projekt, dann übrige Projekte | §9 erfüllt |
 
 ## 11. Revisionen und Konsistenzprüfung
 
