@@ -8,6 +8,23 @@ Das Regelwerk verlangt für jede Änderung eine **bewusste Versionserhöhung**
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/);
 Versionierung semantisch (MAJOR.MINOR.PATCH) auf das Gesetzbuch als Ganzes.
 
+## Unreleased — v3-Vorschau (v2.1.2 bleibt normativ)
+
+Betrifft nicht das Gesetzbuch v2 (Normtexte, Schemas, Konfiguration unverändert), daher kein
+Versions-Bump; v3 bekommt bei seiner Freigabe eine eigene Version 3.0.0.
+
+### Added
+- `docs/v3/`: Design, Konsistenzprüfung und Entscheidungen für v3.
+- `v3/core/CORE.md`: Kern mit Begriffen, Ablauf in acht Schritten, Endzuständen, „Nie“ und „Nur auf Anordnung“.
+- `v3/git-hooks/` (`pre-push`, `pre-commit`) und `v3/hooks/` (`v3/hooks/guard-git.sh`, `v3/hooks/session-start.sh`, `v3/hooks/stop-check.sh`).
+- `v3/agents/reviewer.md`, Skills `plan-and-slice`, `testing`, `deliver`, `long-task`.
+- `v3/templates/`: Schema und Beispiel für die Projektdatei .agent-rules.json.
+- `v3/install.sh` (auch `--hooks-only`), `v3/tests/run.sh`, `v3/evals/` (Runner, Einstufungs-Fälle).
+- CI führt die v3-Tests aus und prüft das Schema.
+
+### Changed
+- `manifest.json`: `v3/**` ist aus dem v2-Prüfumfang ausgenommen.
+
 ## [2.1.2] — 2026-09-10
 
 ### Added

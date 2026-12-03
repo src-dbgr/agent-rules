@@ -265,6 +265,16 @@ jobs:
           done
           exit "$rc"
 
+      # --- v3-Entwurf: Hooks (Fahrplan-Schritt 1) ----------------------------
+      - name: v3 — git-Hooks, guard-git.sh, install.sh
+        id: v3hooks
+        run: |
+          set -uo pipefail
+          for f in v3/install.sh v3/hooks/*.sh v3/git-hooks/* v3/tests/run.sh v3/evals/run.sh; do bash -n "$f" || exit 1; done
+          for j in v3/evals/triage/cases.json; do jq -e . "$j" >/dev/null || { echo "FAIL: $j"; exit 1; }; done
+          npx --yes ajv-cli@5 validate --spec=draft2020 -s v3/templates/agent-rules.schema.json -d v3/templates/agent-rules.example.json
+          bash v3/tests/run.sh
+
       # --- Auswertung --------------------------------------------------------
       - name: Zusammenfassung und Ausgang
         if: always()
@@ -281,6 +291,7 @@ jobs:
             [kommandos]="${{ steps.commands.outcome }}"
             [nachweise]="${{ steps.proofs.outcome }}"
             [shell-syntax]="${{ steps.shellsyntax.outcome }}"
+            [v3-hooks]="${{ steps.v3hooks.outcome }}"
           )
           fail=0
           { echo "## Gesetzbuch-CI"; echo ""; echo "| Schritt | Ergebnis |"; echo "|---|---|"; } >> "$GITHUB_STEP_SUMMARY"
