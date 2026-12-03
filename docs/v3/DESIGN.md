@@ -1,6 +1,6 @@
 # agent-rules v3 — Entwurf
 
-> Status: **Entwurf zur Diskussion**, nicht normativ. v2.1.0 bleibt bis zur Freigabe gültig.
+> Status: **Entwurf zur Diskussion**, nicht normativ. v2 (aktuell 2.1.2) bleibt bis zur Freigabe gültig.
 > Stand: 2026-12-01, Revision 4.5.
 >
 > **Arbeitsteilung der Dokumente:** Was ein Agent tun soll, steht **nur** in

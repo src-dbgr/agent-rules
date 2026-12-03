@@ -8,7 +8,7 @@ Das Regelwerk verlangt für jede Änderung eine **bewusste Versionserhöhung**
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/);
 Versionierung semantisch (MAJOR.MINOR.PATCH) auf das Gesetzbuch als Ganzes.
 
-## Unreleased — v3-Vorschau (v2.1.0 bleibt normativ)
+## Unreleased — v3-Vorschau (v2.1.2 bleibt normativ)
 
 ### Added
 - `docs/v3/`: Design, Konsistenzprüfung und Entscheidungen für v3.
@@ -21,6 +21,45 @@ Versionierung semantisch (MAJOR.MINOR.PATCH) auf das Gesetzbuch als Ganzes.
 
 ### Changed
 - `manifest.json`: `v3/**` ist aus dem v2-Prüfumfang ausgenommen.
+
+## [2.1.2] — 2026-09-10
+
+### Added
+- `config/model-policy.json` 1.8.0: reine Eskalationsleiter — Gemini 3.8 Flash High auf Rank 2 (ohne `requires`), Muse Spark 1.3 xHigh als Main-Thread-Default auf Rank 3; `muse_max_deep_reasoning` als Same-Family-Ausnahme vor Rank 4; `gpt-5.6-luna` in `never[]`.
+- `manifest.json#/model_policy_guard/pattern` um `muse|spark` ergänzt (Lint `model-policy-no-literals`).
+
+### Changed
+- **Model-Policy 1.6.0** (nachdokumentiert, Zwischenstand vor Muse): Rank 2 von Luna Max auf Luna High (`gpt-5.6-luna[effort=high,context=1m,fast=false]`) mit `cost_sensitive_long_context_or_high_volume_need`; Rank 5 Default von Fable xHigh auf Fable High mit `fable_xhigh_last_resort`-Ausnahme; `never[]` um `luna-max`, `fable-max`, `opus-max` erweitert; Opus-Fallback von Max auf High.
+- **Model-Policy 1.7.0** (Commit auf `main`, 2026-09-10): Main-Thread-Default `muse-spark-1.3[effort=max,context=1m]`; Rank 3 Muse Max mit `fast_exploration_route` und `muse_provider_unavailable`; Gemini aus Rank 3 in Ausnahme; Rank-4-`requires` auf `documented_rank3_dead_end_and_scope_le_256k`; Degradation-Regel nennt Muse.
+- **Model-Policy 1.8.0**: Luna vollständig aus der Leiter (`never`); Gemini Rank 2 als schnelle 1M-Stufe; Muse xHigh Default, max nur über `muse_max_deep_reasoning`; Rank-5-`when`/`requires` geschärft (`documented_dead_end_with_context_gt_256k_or_grok_xhigh_dead_end_and_fable_retention_ack`); `architect_review` ohne `live_matrix`-Verweis; `downgrade_exception` und Degradation-Regel ohne Luna.
+- Gesetzbuch-Version 2.1.1 → 2.1.2 in `AGENTS.md`, `manifest.json`, `config/policy-defaults.json`, `README.md`.
+
+### Fixed
+- `fast_exploration_route` als Main-Thread-Downgrade-Pfad entfernt — Exploration ist Sub-Agenten-Arbeit auf Rank 2, kein Orchestrator-Downgrade.
+
+### Unchanged (bewusst)
+- State schema `2.0.0`; Ladder-Ränge 1–5 zusammenhängend; Rank 1 und Rank 4 unverändert.
+
+## [2.1.1] — 2026-09-06
+
+### Added
+- `schemas/model-policy.schema.json` (draft 2020-12, strict-compilable); CI validates `config/model-policy.json` against it.
+- Lint `model-policy-consistent`: ranks contiguous, ladder/never IDs unique, `never[]` IDs disjoint from ladder, fallback and exception IDs, entry points and degradation fallbacks reference known IDs only, `min_rank` equals the ladder rank of the default, default not in `not_for` for the entry-point roles, `roles_preferred` inside the role enum, `source_of_truth` fixed. Missing or broken policy is FAIL, never SKIP.
+- Lint `model-policy-no-literals`: versioned model IDs (family-digit pattern plus every exact ID from the policy) are reported outside the policy and the changelog; prompts are scanned including their code block. `lint_checks_total` 25 → 27, each with a self-test mutation.
+- `manifest.json#/model_policy_guard` (pattern, file set with `scan` mode, history exemption) and SSoT concept "Modellwahl: Entry Points, Leiter, Never-Liste" → `config/model-policy.json`.
+- `model_usage[].entry_point` (optional) in the state schema — demanded by the policy's `enforcement.orchestrator_must` and `modules/tools.md#llm`, previously rejected by `additionalProperties: false`.
+
+### Changed
+- `config/model-policy.json` 1.3.0 → 1.5.0 (2026-08-26 / 2026-09-06, committed directly on `main`): new ladder Composer 2.5 → GPT-5.6 Luna → Gemini 3.8 Flash High (orchestrator default) → Grok 4.6 → Claude Fable 5.1, Opus 5 as Fable fallback; degradation mode instead of a fixed Grok assignment when external providers are unavailable; IDs in Cursor format `name[key=value]`.
+- `modules/tools.md#llm`, `modules/triage.md` §9 and both prompts reference policy fields (`entry_points.orchestrator_main_thread.default_model_id`, `forbidden_at_entry`, `ladder[]`, `never`, `fallback_when_external_api_exhausted`) instead of model literals.
+- `manifest.json`: `config-model-policy.load_trigger` names the consuming scripts; `script-lint-lawbook.purpose` counts 27 checks.
+
+### Fixed
+- `modules/tools.md`, `modules/triage.md` and the prompts still named a main-thread default two market changes old; the policy is the only source (`LAW-MODELS`).
+- The state schema rejected `entry_point`, which policy and `modules/tools.md#llm` require in `model_usage[]`.
+
+### Unchanged (bewusst)
+- Ladder content, never list and rule texts of `config/model-policy.json`; state schema `2.0.0` (additive, precedent: 2.1.0 `write_paths` in the handover schema).
 
 ## [2.1.0] — 2026-08-22
 

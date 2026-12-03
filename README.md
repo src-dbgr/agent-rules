@@ -24,7 +24,7 @@ bash scripts/verify-proofs.sh
 
 ## Deutsch — Gesetzbuch
 
-> **Version:** 2.1.0  
+> **Version:** 2.1.2  
 > **Status:** Verbindlich (normativ)
 
 Verfassung für Multi-Agenten-Arbeit: Hierarchie, Triage, Delegation, DoD mit
@@ -51,7 +51,7 @@ ausführbaren Nachweisen. **v2** ist eine Kontext-Diät gegenüber v1.3.x.
 
 ## v3 — Vorschau (noch nicht normativ)
 
-v2.1.0 bleibt gültig, bis v3 die Messung in `docs/v3/DESIGN.md` §9 besteht. v3 ändert den Ansatz:
+v2 (aktuell 2.1.2) bleibt gültig, bis v3 die Messung in `docs/v3/DESIGN.md` §9 besteht. v3 ändert den Ansatz:
 
 | v2 | v3 |
 |----|----|
