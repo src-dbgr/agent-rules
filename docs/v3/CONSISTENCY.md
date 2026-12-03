@@ -1,6 +1,6 @@
 # v3 — Konsistenzprüfung (Revision 4.5)
 
-Geprüft: [`CORE-draft.md`](CORE-draft.md) gegen sich selbst und gegen [`DESIGN.md`](DESIGN.md)
+Geprüft: [`v3/core/CORE.md`](../../v3/core/CORE.md) gegen sich selbst und gegen [`DESIGN.md`](DESIGN.md)
 §5–§9. Teil A listet die Stellen, an denen sich Regeln berühren; Teil B spielt 14 Szenarien
 durch. Bei jeder Änderung am Kern werden beide Teile nachgeführt.
 

@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/src-dbgr/agent-rules/v3/templates/agent-rules.schema.json",
+  "title": ".agent-rules.json (agent-rules v3)",
+  "description": "Projektkonfiguration für den v3-Kern (DESIGN §7). Maßgeblich ist der Exit-Code der Befehle.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["rules_version"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "rules_version": { "type": "string", "pattern": "^3\\." },
+    "check": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Schneller, deterministischer Prüfbefehl (Lint, Typen, Unit-Tests). Läuft auch im Stop-Hook."
+    },
+    "check_timeout_s": { "type": "integer", "minimum": 10, "maximum": 3600, "default": 300 },
+    "protected_branches": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "default": ["main", "master"],
+      "description": "Branch-Namen oder Muster wie release/*."
+    },
+    "deliver": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "push": { "type": "boolean", "default": false },
+        "pull_request": { "type": "boolean", "default": false }
+      }
+    },
+    "invariants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "cmd"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "cmd": { "type": "string", "minLength": 1, "description": "Schwelle steht im Befehl; Exit 0 = besteht." },
+          "timeout_s": { "type": "integer", "minimum": 10, "maximum": 7200, "default": 600 },
+          "when": {
+            "type": "array",
+            "items": { "enum": ["ui", "perf"] },
+            "description": "ui = Oberfläche betroffen, perf = Leistung betroffen; fehlt das Feld, läuft die Invariante immer."
+          }
+        }
+      }
+    }
+  }
+}

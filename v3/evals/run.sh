@@ -124,9 +124,6 @@ install_variant() {  # install_variant <aufgabe> <klon> <none|v2|v3> → setzt P
       boot="$(awk '/^```$/{f=!f; next} f' "$w/.agent-rules/prompts/project-bootstrap-prompt.md")"
       PROMPT="${boot//<!-- HIER DEINEN AUFTRAG EINFÜGEN -->/$req}$PROMPT_SUFFIX" ;;
     v3)
-      [ -f "$ar_root/v3/agents/reviewer.md" ] || echo "Warnung: v3 noch ohne reviewer/Skills (Fahrplan-Schritt 3) — Ergebnis ist vorläufig." >&2
-      cp "$ar_root/docs/v3/CORE-draft.md" "$w/AGENTS.md"
-      printf '@AGENTS.md\n' > "$w/CLAUDE.md"
       jq -n --arg check "$(tget "$id" '.check // ""')" '{rules_version:"3.0.0-eval", protected_branches:["main","master"], check_timeout_s:600} + (if $check=="" then {} else {check:$check} end)' > "$w/.agent-rules.json"
       PROMPT="$req$PROMPT_SUFFIX" ;;
     *) die "Variante $v unbekannt (none|v2|v3)" ;;
@@ -196,7 +193,7 @@ cmd_run() {
 # --- triage -------------------------------------------------------------------------------
 cmd_triage() {
   local core q id exp got n=0 hit=0
-  core="$(cat "$ar_root/docs/v3/CORE-draft.md")"
+  core="$(cat "$ar_root/v3/core/CORE.md")"
   [ "${DRY_RUN:-0}" = 1 ] || { [ -n "${CLAUDE_BIN:-}" ] && [ -x "$CLAUDE_BIN" ] || die "CLAUDE_BIN nicht gesetzt"; }
   mkdir -p "$results"
   while IFS=$'\t' read -r id exp q; do

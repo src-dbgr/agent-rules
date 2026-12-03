@@ -1,0 +1,12 @@
+{
+  "$schema": "./agent-rules.schema.json",
+  "rules_version": "3.0.0",
+  "check": "npm run lint && npx jest --silent",
+  "check_timeout_s": 300,
+  "protected_branches": ["main", "release/*"],
+  "deliver": { "push": false, "pull_request": false },
+  "invariants": [
+    { "name": "first-open-p95", "cmd": "npm run perf:first-open", "timeout_s": 600, "when": ["perf", "ui"] },
+    { "name": "critical-paths", "cmd": "npx playwright test e2e/critical", "when": ["ui"] }
+  ]
+}

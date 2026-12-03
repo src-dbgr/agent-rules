@@ -38,10 +38,29 @@ if command -v jq >/dev/null 2>&1; then
   [ "$n" = "1" ] && ok || bad "PreToolUse-Eintrag nicht genau einmal (n=$n)"
 fi
 grep -qxF 'tmp/' .gitignore && ok || bad "tmp/ nicht in .gitignore"
-git add .gitignore .agent-rules.json .claude .githooks >/dev/null 2>&1
+git add .gitignore .agent-rules.json .claude .githooks AGENTS.md >/dev/null 2>&1
 
 git init -q -b main "$work/husky" && git -C "$work/husky" config core.hooksPath .husky
 bash "$here/install.sh" "$work/husky" >/dev/null 2>&1 && bad "install überschreibt fremdes core.hooksPath" || ok
+
+# Kern, Agent, Skills, weitere Hooks
+[ "$(grep -c 'agent-rules:core:begin' AGENTS.md)" = "1" ] && ok || bad "Kernblock nicht genau einmal in AGENTS.md (nach zwei Installationen)"
+grep -q '## Endzustände' AGENTS.md && ok || bad "Kerntext fehlt in AGENTS.md"
+[ -f .claude/agents/reviewer.md ] && grep -q '^tools: Read, Grep, Glob$' .claude/agents/reviewer.md && ok || bad "reviewer.md fehlt oder hat andere Werkzeuge"
+for s in plan-and-slice testing deliver long-task; do
+  head -3 ".claude/skills/$s/SKILL.md" 2>/dev/null | grep -q "^name: $s$" && ok || bad "Skill $s fehlt oder ohne name"
+done
+if command -v jq >/dev/null 2>&1; then
+  jq -e '[.hooks.SessionStart[] | select(.matcher=="startup") | .hooks[] | select(.command|test("session-start"))] | length == 1' .claude/settings.json >/dev/null && ok || bad "SessionStart(startup) nicht genau einmal"
+  jq -e '[.hooks.Stop[].hooks[] | select(.command|test("stop-check")) | .timeout] | length == 1 and .[0] >= 300' .claude/settings.json >/dev/null && ok || bad "Stop-Hook fehlt oder ohne Timeout"
+fi
+git init -q -b main "$work/withclaude" && printf '# Projekt\n' > "$work/withclaude/CLAUDE.md"
+bash "$here/install.sh" "$work/withclaude" >/dev/null 2>&1
+[ "$(head -1 "$work/withclaude/CLAUDE.md")" = "@AGENTS.md" ] && ok || bad "CLAUDE.md importiert AGENTS.md nicht"
+git init -q -b main "$work/v2proj" && printf 'Lies .agent-rules/AGENTS.md (Gesetzbuch v2)\n' > "$work/v2proj/AGENTS.md"
+bash "$here/install.sh" "$work/v2proj" 2>&1 | grep -q 'Warnung: AGENTS.md enthält noch v2' && ok || bad "keine Warnung bei v2-Anweisungen"
+git init -q -b main "$work/hooksonly" && bash "$here/install.sh" "$work/hooksonly" --hooks-only >/dev/null 2>&1
+[ ! -f "$work/hooksonly/AGENTS.md" ] && [ -x "$work/hooksonly/.githooks/pre-push" ] && ok || bad "--hooks-only schreibt Kern oder keine Hooks"
 
 # ---------------------------------------------------------------- pre-commit
 if command -v gitleaks >/dev/null 2>&1; then
@@ -144,6 +163,54 @@ printf '{"tool_name":"Edit","tool_input":{"file_path":"x"}}' | bash "$guard" >/d
 git checkout -q main
 g block 'git push'
 g block 'git push origin'
+
+# ---------------------------------------------------------------- session-start.sh / stop-check.sh
+if command -v jq >/dev/null 2>&1; then
+  git init -q -b main "$work/stop" && cd "$work/stop"
+  echo x > x.txt && git add x.txt && git -c core.hooksPath=/dev/null commit -q -m init
+  printf '{ "rules_version": "3.0.0", "check": "test ! -f bad.flag", "check_timeout_s": 30 }\n' > .agent-rules.json
+  printf 'tmp/\nbad.flag\n' > .gitignore
+  git add -A && git -c core.hooksPath=/dev/null commit -q -m cfg
+  H="$here/hooks"
+  start() { printf '{"session_id":"%s","source":"%s"}' "$1" "${2:-startup}" | bash "$H/session-start.sh"; }
+  stop()  { printf '{"session_id":"%s","stop_hook_active":%s}' "$1" "${2:-false}" | bash "$H/stop-check.sh" 2>"$work/stop.err"; echo $?; }
+  expect() { [ "$1" = "$2" ] && ok || bad "stop-check $3: erwartet $1, erhalten $2"; }
+
+  start s1; touch bad.flag
+  expect 0 "$(stop s1)" "ohne Änderung, check rot"
+  echo y >> x.txt
+  expect 2 "$(stop s1)" "Änderung, check rot"
+  grep -q 'gescheitert' "$work/stop.err" && ok || bad "stop-check nennt den Grund nicht"
+  expect 0 "$(stop s1 true)" "stop_hook_active"
+  rm bad.flag
+  expect 0 "$(stop s1)" "Änderung, check grün"
+  git checkout -q x.txt
+
+  start s2; touch bad.flag; echo plan > PLAN.md; mkdir -p tmp && echo t > tmp/a
+  expect 0 "$(stop s2)" "nur PLAN.md und tmp/ geändert"
+  rm -rf PLAN.md tmp
+
+  start s3; echo z >> x.txt && git add x.txt && git -c core.hooksPath=/dev/null commit -q -m z
+  [ -z "$(git status --porcelain)" ] && ok || bad "Baum nach Commit nicht sauber"
+  expect 2 "$(stop s3)" "Änderung nur als Commit"
+
+  start s4; echo w >> x.txt; start s4 resume
+  expect 2 "$(stop s4)" "resume überschreibt den Start nicht"
+  git checkout -q x.txt
+
+  expect 0 "$(stop unbekannt)" "ohne Start-Eintrag"
+
+  start s5; echo v >> x.txt
+  printf '{ "rules_version": "3.0.0", "check": "sleep 5", "check_timeout_s": 1 }\n' > .agent-rules.json
+  expect 2 "$(stop s5)" "Zeitüberschreitung"
+  grep -q 'Zeitüberschreitung' "$work/stop.err" && ok || bad "Zeitüberschreitung nicht benannt"
+  printf '{ "rules_version": "3.0.0", "check": "kein-solches-werkzeug-xyz" }\n' > .agent-rules.json
+  expect 2 "$(stop s5)" "Werkzeug fehlt"
+  grep -q 'Werkzeug fehlt' "$work/stop.err" && ok || bad "fehlendes Werkzeug nicht benannt"
+  printf '{ "rules_version": "3.0.0" }\n' > .agent-rules.json
+  expect 0 "$(stop s5)" "ohne check"
+  cd "$work/repo"
+fi
 
 # ---------------------------------------------------------------- Bekannte Lücken (dokumentiert)
 echo "Bekannte Lücken (werden bewusst nicht erkannt, DESIGN §5.1):"

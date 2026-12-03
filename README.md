@@ -10,6 +10,10 @@ feature work. State schema stays `2.0.0`.
 
 The normative German text below is unchanged. Read `AGENTS.md` next.
 
+**v3 preview** (not normative yet): a single agent by default, one short core with defined
+end states, enforcement through git and Claude Code hooks instead of prose, and evals that
+must show v3 is at least as good as v2 before it replaces it. See `v3/` and `docs/v3/DESIGN.md`.
+
 ```bash
 git clone https://github.com/src-dbgr/agent-rules.git
 bash scripts/lint-lawbook.sh --all --strict
@@ -44,6 +48,39 @@ ausführbaren Nachweisen. **v2** ist eine Kontext-Diät gegenüber v1.3.x.
 | Kein Halt am Plan | Halt nur bei Feature plus Sicherheit, Architektur, Nebenläufigkeit, Daten oder Unumkehrbarkeit |
 | Umsetzung als ein Block | Vertikale Scheiben; je Scheibe ein ausgeführtes Prüfkommando |
 | 10 Tool-Calls, 120 000 Bytes Lesen | 20 Calls je Agent, 250 000 Bytes, eigener Recherche-Zuschlag |
+
+## v3 — Vorschau (noch nicht normativ)
+
+v2.1.0 bleibt gültig, bis v3 die Messung in `docs/v3/DESIGN.md` §9 besteht. v3 ändert den Ansatz:
+
+| v2 | v3 |
+|----|----|
+| Orchestrator delegiert, 14 Rollen | ein Agent arbeitet selbst; Sub-Agenten nur mit Grund (`reviewer`) |
+| 20 Gesetze, Knotengraph, Ledger, Budgets | ein Kern ≤ 150 Zeilen mit Begriffen und Endzuständen (`v3/core/CORE.md`) |
+| Regeln als Prosa, selbstberichtete Nachweise | git- und Claude-Code-Hooks blockieren Force-Push, Push auf geschützte Branches, Hook-Umgehung, Geheimnisse; Stop-Hook prüft `check` |
+| Module per Leseliste | Skills bei Bedarf: `plan-and-slice`, `testing`, `deliver`, `long-task` |
+| — | Evals: echte Aufgaben, v2 gegen v3 (`v3/evals/`) |
+
+```
+v3/core/CORE.md           # Kern (landet in der Projekt-AGENTS.md)
+v3/agents/ v3/skills/     # reviewer, vier Skills
+v3/git-hooks/ v3/hooks/   # pre-push, pre-commit, guard-git, session-start, stop-check
+v3/templates/             # Schema und Beispiel für .agent-rules.json
+v3/install.sh             # richtet alles in einem Projekt ein
+v3/tests/run.sh           # Tests in Wegwerf-Repos
+v3/evals/                 # Runner und Einstufungs-Fälle
+docs/v3/                  # Design, Konsistenzprüfung
+```
+
+Ausprobieren in einem Projekt (schreibt nur in dieses Projekt; `--hooks-only` lässt die
+Regeln unangetastet und ergänzt nur die Schutz-Hooks, auch für v2-Projekte):
+
+```bash
+bash v3/install.sh /pfad/zum/projekt --check "npm test"
+```
+
+Es gibt keine Serverschicht: Alle Sperren sind lokal und mit `--no-verify` umgehbar, das
+darf nur der Mensch (Kern §Nie).
 
 ## Schnellstart
 

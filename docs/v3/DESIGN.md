@@ -4,7 +4,7 @@
 > Stand: 2026-12-01, Revision 4.5.
 >
 > **Arbeitsteilung der Dokumente:** Was ein Agent tun soll, steht **nur** in
-> [`CORE-draft.md`](CORE-draft.md). Dieses Dokument wiederholt keine Agentenregeln; es
+> [`v3/core/CORE.md`](../../v3/core/CORE.md). Dieses Dokument wiederholt keine Agentenregeln; es
 > begründet sie und beschreibt Werkzeuge, Hooks, Verteilung und Messung. Verweise auf den Kern
 > nennen den Abschnitt („Kern §Nie“, „Kern Schritt 6“).
 
@@ -34,7 +34,7 @@ App öffnete trotzdem stark verzögert. Gefehlt hat ein **Messbefehl**, nicht me
 
 ```
 agent-rules/
-├── core/AGENTS.md              # aus CORE-draft.md, ≤ 150 Zeilen, immer geladen
+├── core/CORE.md                # Kern, ≤ 150 Zeilen; install.sh schreibt ihn in die Projekt-AGENTS.md
 ├── templates/
 │   ├── project-AGENTS.md       # Eigenheiten, gesammelte Korrekturen
 │   ├── agent-rules.json        # Beispielkonfiguration (§7)
@@ -58,8 +58,8 @@ agent-rules/
 └── tests/                      # Hook-Tests inkl. Umgehungsversuche
 ```
 
-Bis zur Freigabe liegt der Code unter `v3/` (`v3/git-hooks/`, `v3/hooks/`, `v3/install.sh`,
-`v3/tests/run.sh`) und ist von den v2-Prüfungen ausgenommen (`manifest.json`, `exclude_globs`);
+Bis zur Freigabe liegt der Code unter `v3/` (`v3/core/CORE.md`, `v3/agents/`, `v3/skills/`,
+`v3/templates/`, `v3/git-hooks/`, `v3/hooks/`, `v3/install.sh`, `v3/tests/run.sh`, `v3/evals/`) und ist von den v2-Prüfungen ausgenommen (`manifest.json`, `exclude_globs`);
 die CI führt `v3/tests/run.sh` als eigenen Schritt aus.
 
 Bewusst nicht enthalten: `researcher` (Claude Code bringt `Explore` mit), Freigabe-Token,
@@ -115,7 +115,7 @@ Grenzen, die das Dokument nicht beschönigt:
 ### 5.2 `session-start.sh` und `stop-check.sh`
 
 `session-start.sh` (nur Matcher `startup`, nicht `resume`/`clear`/`compact`) speichert unter
-`.git/agent-rules/<session_id>` den Start-HEAD und einen Inhalts-Hash *H₀*. Der Inhalts-Hash ist
+`.git/agent-rules/session/<session_id>` den Start-HEAD und einen Inhalts-Hash *H₀*. Der Inhalts-Hash ist
 immer: `git diff <Start-HEAD> --binary` plus Inhalt nicht ignorierter, unversionierter Dateien,
 jeweils ohne `PLAN.md`, `PROGRESS.md` und `tmp/`. Weil gegen den Start-HEAD verglichen wird,
 zählen auch Commits als Änderung; Plan- und Fortschrittsdateien nie.
@@ -220,7 +220,7 @@ v2.1.277 oder neuer voraus.
 |---------|--------|---------------|
 | 1 ✓ | `git-hooks/`, `guard-git.sh`, `install.sh` (nur Hooks), Tests mit Umgehungsversuchen — erledigt 2026-12-01, 68 Fälle | keine; nützt auch v2-Projekten |
 | 2 (teilw.) | Evals: Runner ✓, 5 validierte Aufgaben ✓ (davon der Incident aus §1 mit headless Messung: Basis > 15 s, Fix Median 464 ms), 28 Einstufungs-Fixtures ✓; offen: v2-Referenzläufe (kosten Tokens, brauchen Claude-Code-CLI) | Schritt 1 |
-| 3 | Kern, Schema, `reviewer`, alle vier Skills, `session-start.sh`, `stop-check.sh` | Schritt 2 |
+| 3 ✓ | Kern, Schema, `reviewer`, alle vier Skills, `session-start.sh`, `stop-check.sh`, `install.sh` vollständig — erledigt 2026-12-03, Tests 95/95 | Schritt 2 |
 | 4 | Messung nach §9 | Schritt 3 |
 | 5 | Pilot in einem Projekt, dann übrige Projekte | §9 erfüllt |
 
@@ -236,8 +236,8 @@ v2.1.277 oder neuer voraus.
     eigener Fehler lässt durch.
   - Diff-Basis ist der Start-Commit; Branch-, Commit- und Lieferregel ergänzt; Release und
     Deployment unter §Nur auf Anordnung.
-  - Entwurf heißt `CORE-draft.md`, damit Claude Code ihn nicht als Unterverzeichnis-
-    `AGENTS.md` lädt.
+  - Der Kern heißt nicht `AGENTS.md` (heute `v3/core/CORE.md`), damit Claude Code ihn in diesem
+    Repo nicht als Unterverzeichnis-`AGENTS.md` lädt.
 - **Rev. 4.5** (fünftes Widerspruchs-Review, 15 Szenarien; **kein Blocker**): neun kleinere
   Unklarheiten behoben — Fortsetzen schließt Folgenachrichten ein und bestimmt den Branch zuerst;
   `Freigegeben:` in `PLAN.md` wirkt; nur eigene Dateien committen; blockierte Prüfbefehle gelten

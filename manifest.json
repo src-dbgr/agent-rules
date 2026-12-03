@@ -860,20 +860,6 @@
       "owner_wp": "WP-6"
     },
     {
-      "id": "doc-v3-core-draft",
-      "path": "docs/v3/CORE-draft.md",
-      "kind": "doc",
-      "category": "nicht-normativ",
-      "purpose": "Entwurf des v3-Kerns; nicht normativ, bis v3 freigegeben ist",
-      "load_when": "on_demand_human",
-      "load_trigger": "ausdruecklich nicht beim Bootstrap; nur zur Diskussion von v3",
-      "max_lines": 150,
-      "max_bytes": null,
-      "tokens_est_max": 1950,
-      "required": false,
-      "owner_wp": "WP-6"
-    },
-    {
       "id": "doc-v3-consistency",
       "path": "docs/v3/CONSISTENCY.md",
       "kind": "doc",

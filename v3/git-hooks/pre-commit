@@ -12,10 +12,11 @@ command -v gitleaks >/dev/null 2>&1 \
   || fail "gitleaks fehlt — Commit blockiert. Installieren: brew install gitleaks"
 
 # gitleaks >= 8.19: "gitleaks git --staged"; ältere Versionen: "gitleaks protect --staged".
+rc=0
 if gitleaks git --help 2>&1 | grep -q -- '--staged'; then
-  set +e; gitleaks git --staged --redact --no-banner; rc=$?; set -e
+  gitleaks git --staged --redact --no-banner || rc=$?
 else
-  set +e; gitleaks protect --staged --redact --no-banner; rc=$?; set -e
+  gitleaks protect --staged --redact --no-banner || rc=$?
 fi
 
 case "$rc" in
