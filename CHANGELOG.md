@@ -10,6 +10,9 @@ Versionierung semantisch (MAJOR.MINOR.PATCH) auf das Gesetzbuch als Ganzes.
 
 ## Unreleased — v3-Vorschau (v2.1.2 bleibt normativ)
 
+Betrifft nicht das Gesetzbuch v2 (Normtexte, Schemas, Konfiguration unverändert), daher kein
+Versions-Bump; v3 bekommt bei seiner Freigabe eine eigene Version 3.0.0.
+
 ### Added
 - `docs/v3/`: Design, Konsistenzprüfung und Entscheidungen für v3.
 - `v3/core/CORE.md`: Kern mit Begriffen, Ablauf in acht Schritten, Endzuständen, „Nie“ und „Nur auf Anordnung“.
