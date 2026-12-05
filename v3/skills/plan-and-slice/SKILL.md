@@ -1,61 +1,62 @@
 ---
 name: plan-and-slice
-description: Ein-Seiten-Plan mit vertikalen Scheiben und je einem Prüfbefehl. Laden, wenn eine Änderung nach Kern Schritt 2 als riskant eingestuft ist oder mehr als drei Scheiben braucht.
+description: One-page plan (PLAN.md) with vertical slices and one check command each. Load when a change is classified risky by core step 2 (core step 4) or when the user asks for a written plan.
 ---
 
-# Plan und Scheiben
+# Plan and slices
 
-Ziel: Bevor Produktionscode entsteht, steht auf einer Seite, was gebaut wird, in welchen
-Schritten, und woran jeder Schritt geprüft wird. Bei *riskant* gibt der Nutzer den Plan frei
-(Kern Schritt 4).
+Goal: before production code exists, one page says what is built, in which steps, and how each
+step is checked. For *risky* work the user approves the plan (core step 4).
 
 ## `PLAN.md`
 
 ```markdown
-# Plan: <kurzer Titel>
+# Plan: <short title>
 
-Freigegeben: <leer, bis der Nutzer freigibt; dann Datum>
+## Task
+<one to three sentences, in the user's words>
 
-## Auftrag
-<ein bis drei Sätze, in den Worten des Nutzers>
+## Clarified
+<only after skill `clarify`: goal, acceptance with command, limits, user decisions>
 
-## Einstufung
-riskant — <welches Merkmal aus Kern Schritt 2 und warum>
+## Class
+<class> — <which criterion from core step 2 and why>
 
-## Ausgangslage
-<check und Invarianten vor der ersten Änderung: Befehl, Exit-Code, vorbestehende Fehler>
+## Baseline
+<check and invariants before the first change: command, exit code, pre-existing errors>
 
-## Annahmen
-- Annahme: X; widerlegt, wenn Y.
+## Assumptions
+- Assumption: X; refuted if Y.
 
-## Änderungen im Überblick
-- Dateien neu / geändert / gelöscht (Baum-Diff, nur Pfade)
-- Neue oder geänderte Typen, Schnittstellen, Signaturen
-- Bei geändertem Kontrollfluss: Aufrufkette vorher → nachher
+## Changes at a glance
+- Files new / changed / deleted (tree diff, paths only)
+- New or changed types, interfaces, signatures
+- If control flow changes: call chain before → after
 
-## Scheiben
-| # | Scheibe (für sich lauffähig) | Prüfbefehl | erwartet |
-|---|------------------------------|------------|----------|
-| 1 | … | `…` | Exit 0 |
+## Slices
+| # | Slice (runs on its own) | Check command | expected |
+|---|-------------------------|---------------|----------|
+| 1 | … | `…` | exit 0 |
 
-## Rückweg
-<wie die Änderung zurückgenommen wird; bei Migrationen: Rückmigration oder Sicherung>
+## Way back
+<how the change is undone; for migrations: down migration or backup>
 
-## Risiken
-<was schiefgehen kann und woran man es merkt>
+## Risks
+<what can go wrong and how we notice>
 ```
 
-## Regeln für Scheiben
+## Rules for slices
 
-- Eine Scheibe geht durch alle betroffenen Schichten und ist für sich lauffähig — nicht
-  „erst alle Typen, dann alle Handler“.
-- Jede Scheibe hat genau einen Prüfbefehl, der vorher rot und nachher grün sein kann. Ein
-  Befehl, der immer grün ist, prüft nichts.
-- Die erste Scheibe ist die kleinste, die das Risiko sichtbar macht (z. B. Migration auf
-  Kopie der Daten, Sperre mit zwei gleichzeitigen Aufrufern).
-- Reihenfolge so, dass nach jeder Scheibe ein Commit sinnvoll ist.
+- A slice goes through all affected layers and runs on its own — not "first all types, then all
+  handlers".
+- Each slice has exactly one check command that can be red before and green after. A command
+  that is always green checks nothing.
+- The first slice is the smallest one that makes the risk visible (e.g. migration on a copy of
+  the data, a lock with two concurrent callers).
+- Order them so a commit makes sense after each slice.
 
-## Nach der Freigabe
+## After approval
 
-Trage `Freigegeben: <Datum>` ein und committe `PLAN.md`. Weicht die Umsetzung später vom Plan
-ab, ergänze den Plan (Abschnitt „Abweichungen“) statt ihn still zu ändern.
+Add the line `Approved: <date>` at the top — only now; the template deliberately leaves it out —
+and commit `PLAN.md`. If the implementation later deviates, extend the plan (section
+"Deviations") instead of silently changing it.

@@ -2,31 +2,56 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/src-dbgr/agent-rules/v3/templates/agent-rules.schema.json",
   "title": ".agent-rules.json (agent-rules v3)",
-  "description": "Projektkonfiguration für den v3-Kern (DESIGN §7). Maßgeblich ist der Exit-Code der Befehle.",
+  "description": "Project configuration for the v3 core (DESIGN §7). The exit code of each command is what counts.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["rules_version"],
+  "required": [
+    "rules_version"
+  ],
   "properties": {
-    "$schema": { "type": "string" },
-    "rules_version": { "type": "string", "pattern": "^3\\." },
+    "$schema": {
+      "type": "string"
+    },
+    "rules_version": {
+      "type": "string",
+      "pattern": "^3\\."
+    },
     "check": {
       "type": "string",
       "minLength": 1,
-      "description": "Schneller, deterministischer Prüfbefehl (Lint, Typen, Unit-Tests). Läuft auch im Stop-Hook."
+      "description": "Fast, deterministic check command (lint, types, unit tests). Also run by the Stop hook."
     },
-    "check_timeout_s": { "type": "integer", "minimum": 10, "maximum": 3600, "default": 300 },
+    "check_timeout_s": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 600,
+      "default": 300,
+      "description": "At most 600 s: the plugin Stop hook has a fixed timeout of 660 s."
+    },
     "protected_branches": {
       "type": "array",
-      "items": { "type": "string", "minLength": 1 },
-      "default": ["main", "master"],
-      "description": "Branch-Namen oder Muster wie release/*."
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "default": [
+        "main",
+        "master"
+      ],
+      "description": "Branch names or patterns such as release/*."
     },
     "deliver": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "push": { "type": "boolean", "default": false },
-        "pull_request": { "type": "boolean", "default": false }
+        "push": {
+          "type": "boolean",
+          "default": false
+        },
+        "pull_request": {
+          "type": "boolean",
+          "default": false
+        }
       }
     },
     "invariants": {
@@ -34,15 +59,35 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["name", "cmd"],
+        "required": [
+          "name",
+          "cmd"
+        ],
         "properties": {
-          "name": { "type": "string", "minLength": 1 },
-          "cmd": { "type": "string", "minLength": 1, "description": "Schwelle steht im Befehl; Exit 0 = besteht." },
-          "timeout_s": { "type": "integer", "minimum": 10, "maximum": 7200, "default": 600 },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cmd": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The threshold lives in the command; exit 0 = passes."
+          },
+          "timeout_s": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 7200,
+            "default": 600
+          },
           "when": {
             "type": "array",
-            "items": { "enum": ["ui", "perf"] },
-            "description": "ui = Oberfläche betroffen, perf = Leistung betroffen; fehlt das Feld, läuft die Invariante immer."
+            "items": {
+              "enum": [
+                "ui",
+                "perf"
+              ]
+            },
+            "description": "ui = UI affected, perf = performance affected; without this field the invariant always runs."
           }
         }
       }

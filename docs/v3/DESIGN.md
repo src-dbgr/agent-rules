@@ -1,172 +1,184 @@
-# agent-rules v3 — Entwurf
+# agent-rules v3 — draft
 
-> Status: **Entwurf zur Diskussion**, nicht normativ. v2 (aktuell 2.1.2) bleibt bis zur Freigabe gültig.
-> Stand: 2026-12-01, Revision 4.5.
+> Status: **draft for discussion**, not normative. v2 (currently 2.1.2) stays in force until approval.
+> As of: 2026-12-05, revision 4.6.
 >
-> **Arbeitsteilung der Dokumente:** Was ein Agent tun soll, steht **nur** in
-> [`v3/core/CORE.md`](../../v3/core/CORE.md). Dieses Dokument wiederholt keine Agentenregeln; es
-> begründet sie und beschreibt Werkzeuge, Hooks, Verteilung und Messung. Verweise auf den Kern
-> nennen den Abschnitt („Kern §Nie“, „Kern Schritt 6“).
+> **Division of documents:** What an agent is to do is stated **only** in
+> [`v3/core/CORE.md`](../../v3/core/CORE.md). This document repeats no agent rules; it
+> justifies them and describes tools, hooks, distribution and measurement. References to the core
+> name the section (core "Never", core step 6).
 
-## 1. Warum v3
+## 1. Why v3
 
-| Problem in v2 | Beleg |
-|---------------|-------|
-| **Über-Orchestrierung.** Orchestrator darf keinen Code schreiben, 14 Rollen, Tiefe 4, Fan-out 4. | Ein realer v2-Lauf in einem privaten Projekt (Leistungs-Incident): 20 Sub-Agenten, 27 Assignments, 141 Handovers (~11.600 Zeilen), `test_fix` 5-mal trotz Limit 3, Ende `awaiting_user`. Multi-Agent kostet laut Anthropic ~15× Chat-Tokens, Einzelagent ~4×. |
-| **Effektive Regellast ≫ 200 Zeilen.** ~3.000 Zeilen Markdown + ~3.000 Zeilen Skripte. | ETH (arXiv 2602.11988): Kontextdateien erhöhen Kosten >20 %, helfen nur bei Nicht-Standard-Wissen. IFScale (arXiv 2507.11538): Befolgung sinkt mit Regelanzahl. Umstritten: Lulla et al. fanden Effizienzgewinne. |
-| **Durchsetzung als Prosa + Selbstauskunft.** | Budgetzähler sind runde Schätzwerte; `assignments[].model` leer; der Linter prüft das Gesetzbuch, nicht das Verhalten. |
+| Problem in v2 | Evidence |
+|---------------|----------|
+| **Over-orchestration.** Orchestrator may not write code, 14 roles, depth 4, fan-out 4. | A real v2 run in a private project (performance incident): 20 sub-agents, 27 assignments, 141 handovers (~11,600 lines), `test_fix` 5 times despite limit 3, ending `awaiting_user`. According to Anthropic, multi-agent costs ~15× chat tokens, a single agent ~4×. |
+| **Effective rule load ≫ 200 lines.** ~3,000 lines of Markdown + ~3,000 lines of scripts. | ETH (arXiv 2602.11988): context files raise costs by >20 %, help only with non-standard knowledge. IFScale (arXiv 2507.11538): compliance drops with the number of rules. Disputed: Lulla et al. found efficiency gains. |
+| **Enforcement as prose + self-reporting.** | Budget counters are round estimates; `assignments[].model` empty; the linter checks the lawbook, not the behaviour. |
 
-Wichtigster Befund: Der Incident entstand aus einem **falschen „fertig“** — alle Gates grün, die
-App öffnete trotzdem stark verzögert. Gefehlt hat ein **Messbefehl**, nicht mehr Prozess.
+Key finding: the incident arose from a **false "done"** — all gates green, yet the
+app still opened with a long delay. What was missing was a **measurement command**, not more process.
 
-## 2. Leitprinzipien
+## 2. Guiding principles
 
-1. Solo ist der Normalfall; Sub-Agenten nur mit Grund.
-2. Der Kern enthält nur, was der Agent nicht selbst herausfindet.
-3. Nachweis über Produkt-Eigenschaften: `check` und Invarianten als ausführbare Befehle.
-4. Durchsetzung in Schichten, ehrlich benannt. **Auf dem aktuellen GitHub-Plan gibt es keine
-   Serverschicht** (§5.1); alles Lokale ist umgehbar und wird so beschrieben.
-5. Prozesswissen lädt bei Bedarf (Skills).
-6. Eine Quelle für Agentenregeln (der Kern); dieses Dokument wiederholt sie nicht.
-7. Erst messen, dann ausrollen.
+1. Solo is the normal case; sub-agents only with a reason.
+2. The core contains only what the agent cannot find out itself.
+3. Evidence via product properties: `check` and invariants as executable commands.
+4. Enforcement in layers, honestly named. **On the current GitHub plan there is no
+   server layer** (§5.1); everything local can be bypassed and is described as such.
+5. Process knowledge loads on demand (skills).
+6. One source for agent rules (the core); this document does not repeat them.
+7. Measure first, then roll out.
+8. **Rule budget instead of rule growth** (Thoughtworks Radar Nov. 2026: "Agent instruction bloat",
+   Caution): core ≤ 150 lines, skill ≤ 300 lines, description ≤ 1,536 characters — enforced by
+   `v3/tests/run.sh`. A new rule needs an eval case that fails without it;
+   on every model change the evals run again, and rules without measurable benefit are removed.
+9. **Adopted what the community actually uses** (as of Dec. 2026, §13): interviewing before
+   building (`clarify`, after "grill-me"), red-then-green (`testing`), systematic debugging
+   (`diagnose`), distribution as a plugin via a marketplace, Agent Teams only optional (`team`).
 
-## 3. Struktur
+## 3. Structure
 
 ```
 agent-rules/
-├── core/CORE.md                # Kern, ≤ 150 Zeilen; install.sh schreibt ihn in die Projekt-AGENTS.md
+├── core/CORE.md                # core, ≤ 150 lines; install.sh writes it into the project AGENTS.md
 ├── templates/
-│   ├── project-AGENTS.md       # Eigenheiten, gesammelte Korrekturen
-│   ├── agent-rules.json        # Beispielkonfiguration (§7)
+│   ├── agent-rules.example.json # example configuration (§7)
 │   └── agent-rules.schema.json
-├── skills/                     # alle vier werden in Fahrplan-Schritt 3 gebaut
-│   ├── plan-and-slice/         # PLAN.md-Format, vertikale Scheiben
-│   ├── testing/                # v2 quality.md inkl. §2a (UI/Playwright), Perf-Messung
-│   ├── deliver/                # Push, Pull Request, Rollback-Notiz
-│   └── long-task/              # nur auf ausdrücklichen Wunsch: PROGRESS.md-Format
+├── .claude-plugin/plugin.json  # v3/ is also a Claude Code plugin (§8)
+├── skills/
+│   ├── clarify/                # interviewing before building, one question per answer
+│   ├── plan-and-slice/         # PLAN.md format, vertical slices
+│   ├── diagnose/               # reproduce, hypotheses, prove the cause
+│   ├── testing/                # red-then-green, v2 quality.md incl. UI and performance
+│   ├── deliver/                # push, pull request, rollback note
+│   ├── team/                   # Agent Teams, only on request
+│   └── long-task/              # only on explicit request: PROGRESS.md format
 ├── agents/
-│   └── reviewer.md             # Read, Grep, Glob — keine Shell, kein Schreiben, kein Agent
+│   └── reviewer.md             # Read, Grep, Glob — no shell, no writing, no Agent
 ├── git-hooks/
 │   ├── pre-push                # §5.3
 │   └── pre-commit              # gitleaks
-├── hooks/                      # Claude Code, installiert nach .claude/hooks/
+├── hooks/                      # Claude Code, installed to .claude/hooks/
 │   ├── session-start.sh        # §5.2
-│   ├── guard-git.sh            # PreToolUse auf Bash, §5.3
+│   ├── guard-git.sh            # PreToolUse on Bash, §5.3
 │   └── stop-check.sh           # §5.2
 ├── install.sh                  # §8
 ├── evals/                      # §9
-└── tests/                      # Hook-Tests inkl. Umgehungsversuche
+└── tests/                      # hook tests incl. bypass attempts
 ```
 
-Bis zur Freigabe liegt der Code unter `v3/` (`v3/core/CORE.md`, `v3/agents/`, `v3/skills/`,
-`v3/templates/`, `v3/git-hooks/`, `v3/hooks/`, `v3/install.sh`, `v3/tests/run.sh`, `v3/evals/`) und ist von den v2-Prüfungen ausgenommen (`manifest.json`, `exclude_globs`);
-die CI führt `v3/tests/run.sh` als eigenen Schritt aus.
+Until approval the code lives under `v3/` (`v3/core/CORE.md`, `v3/agents/`, `v3/skills/`,
+`v3/templates/`, `v3/git-hooks/`, `v3/hooks/`, `v3/install.sh`, `v3/tests/run.sh`, `v3/evals/`) and is excluded from the v2 checks (`manifest.json`, `exclude_globs`);
+CI runs `v3/tests/run.sh` as a separate step.
 
-Bewusst nicht enthalten: `researcher` (Claude Code bringt `Explore` mit), Freigabe-Token,
-`doctor`, Lock-Hash, Cursor-Adapter (zurückgestellt, §12.1).
+Deliberately not included: `researcher` (Claude Code ships `Explore`), approval token,
+`doctor`, lock hash, Cursor adapter (deferred, §12.1).
 
-## 4. Was aus v2 wird
+## 4. What becomes of v2
 
 | v2 | v3 |
 |----|----|
-| 20 `LAW-*`, Terminalzustände | Kern: Begriffe, Ablauf in 8 Schritten, §Endzustände, §Hooks und Berechtigungen, §Nie, §Nur auf Anordnung |
-| Orchestrator ohne Code, 14 Rollen | Solo; nur `reviewer` |
-| 6 Klassen × 9 Flags | Kern Schritt 2 (Risiko zuerst); Schutzwirkung wird mit Fixtures geprüft (§9) |
-| Flags `ui`/`perf`, `modules/quality.md` §2a | `invariants[].when` in `.agent-rules.json`, Skill `testing` |
-| SKIP ≠ PASS | Kern §Begriffe (*nicht gelaufen*) und §Endzustände (*nicht geprüft*); Hooks blockieren auch bei fehlendem Werkzeug |
-| `dod_gates` selbstberichtet | `stop-check.sh` (§5.2) — Hindernis, kein Beweis |
-| Rückweg-Limit 3 | Kern Schritt 5 (drei Anläufe), ungezählt |
-| State, Ledger, Lineage, Locks, Budgets | Git und Branch-Notiz (`.git/agent-rules/branch/<branch>/`: Start-Commit, Ausgangslage), `PLAN.md`; Skill `long-task` nur auf Wunsch |
-| Handover-Template | Kern §Sub-Agenten (fünf Pflichtangaben) |
-| Löschverbote, Freigabe-Token | Kern §Nur auf Anordnung und §Hooks und Berechtigungen + `pre-push` + `guard-git.sh` |
-| `clarification.md` | Kern Schritt 1 |
-| `memory.md` | Kern §Projektwissen |
+| 20 `LAW-*`, terminal states | Core: terms, workflow in 8 steps, "End states", "Hooks and permissions", "Never", "Only when ordered" |
+| Orchestrator without code, 14 roles | Solo; only `reviewer` |
+| 6 classes × 9 flags | Core step 2 (risk first); protective effect is checked with fixtures (§9) |
+| Flags `ui`/`perf`, `modules/quality.md` §2a | `invariants[].when` in `.agent-rules.json`, skill `testing` |
+| SKIP ≠ PASS | Core "Terms" (*did not run*) and "End states" (*unverified*); hooks also block when a tool is missing |
+| `dod_gates` self-reported | `stop-check.sh` (§5.2) — an obstacle, not proof |
+| Return-path limit 3 | Core step 5 (three attempts), uncounted |
+| State, ledger, lineage, locks, budgets | Git and branch note (`.git/agent-rules/branch/<branch>/`: start commit, baseline), `PLAN.md`; skill `long-task` only on request |
+| Handover template | Core "Sub-agents" (five required items) |
+| Deletion bans, approval token | Core "Only when ordered" and "Hooks and permissions" + `pre-push` + `guard-git.sh` |
+| `clarification.md` | Core step 1 |
+| `memory.md` | Core "Project knowledge" |
 | `model-policy.json` | `model: inherit` in `reviewer.md` |
 
-## 5. Durchsetzung
+## 5. Enforcement
 
-### 5.1 Schichten
+### 5.1 Layers
 
-| Regel (Kern) | git-Hook | Claude Code | Cursor |
-|--------------|----------|-------------|--------|
-| §Nie: Geheimnisse | `pre-commit` (gitleaks; fehlt gitleaks → blockiert) | — | — |
-| §Nie: Hook umgehen | — | `guard-git.sh`: `--no-verify`, `core.hooksPath`, `-c core.hooksPath` | zurückgestellt (§12.1) |
-| §Nur auf Anordnung: Force-Push, geschützter Branch, Remote-Branch löschen | `pre-push` | `guard-git.sh` | offen |
-| §Nur auf Anordnung: `branch -D`, pauschales Verwerfen (`reset --hard`, `checkout -- .`, `restore .`, `clean -f`, `stash drop`) | — (`pre-push` sieht das nicht) | `guard-git.sh` | offen |
-| §Nur auf Anordnung: Mergen, Release, Tests abschwächen, Hooks ändern | — | `permissions.deny` auf Hook-Pfade; Rest Prosa | Prosa |
-| §Endzustände: nach einer Dateiänderung *fertig* nur, wenn `check` besteht | — | `stop-check.sh` | offen |
-| `reviewer` schreibt nicht | — | `tools: Read, Grep, Glob` | `readonly` (verhindert laut Doku kein Spawnen) |
-| alles Übrige | — | — | — (Prosa) |
+| Rule (core) | git hook | Claude Code | Cursor |
+|-------------|----------|-------------|--------|
+| "Never": secrets | `pre-commit` (gitleaks; gitleaks missing → blocked) | — | — |
+| "Never": bypassing a hook | — | `guard-git.sh`: `--no-verify`, `core.hooksPath`, `-c core.hooksPath` | deferred (§12.1) |
+| "Only when ordered": force push, protected branch, deleting a remote branch | `pre-push` | `guard-git.sh` | open |
+| "Only when ordered": `branch -D`, discarding wholesale (`reset --hard`, `checkout -- .`, `restore .`, `clean -f`, `stash drop`) | — (`pre-push` does not see this) | `guard-git.sh` | open |
+| "Only when ordered": merging, release, weakening tests, changing hooks | — | prose (no deny rule set) | prose |
+| "End states": after a file change *done* only if `check` passes | — | `stop-check.sh` | open |
+| `reviewer` does not write | — | `tools: Read, Grep, Glob` | `readonly` (according to the docs does not prevent spawning) |
+| everything else | — | — | — (prose) |
 
-Grenzen, die das Dokument nicht beschönigt:
+Limits this document does not gloss over:
 
-- **Server:** Für ein privates Repo des Nutzers liefert die Rulesets-API 403
-  „Upgrade to GitHub Pro or make this repository public“ (geprüft 2026-12-01). Push Protection
-  für private Repos braucht laut GitHub-Doku Secret Protection. Entschieden (§12.3): Die Lücke
-  wird akzeptiert, es gibt keine Serverschicht; CI auf Pull Requests ist dann ein Signal, kein Zwang.
-- **git-Hooks:** pro Clone installiert (`install.sh`), mit `--no-verify` umgehbar.
-- **Agent-Hooks:** Musterprüfungen sind umgehbar (`+main`, `HEAD:main`, Aliase, Skripte).
-  Claude Code blockiert nur bei Exit 2; `guard-git.sh` fängt eigene Fehler ab und endet dann
-  mit Exit 2. `onFailure: "block"` (laut Review ab v2.1.295) gilt nicht für `Stop`.
-- **Cursor:** Die Cursor-Doku leitet auf docs.grok.com („Grok Build“) um. Dort: Hooks sind
-  ohne `failClosed: true` fail-open, der Stop-Hook kann nur eine Folgenachricht senden.
-  Ob das dem aktuellen Cursor entspricht, ist ungeprüft.
+- **Server:** For a private repo of the user, the Rulesets API returns 403
+  "Upgrade to GitHub Pro or make this repository public" (checked 2026-12-01). According to the GitHub docs, push protection
+  for private repos requires Secret Protection. Decided (§12.3): the gap
+  is accepted, there is no server layer; CI on pull requests is then a signal, not a constraint.
+- **git hooks:** installed per clone (`install.sh`), bypassable with `--no-verify`.
+- **Agent hooks:** pattern checks can be bypassed (`+main`, `HEAD:main`, aliases, scripts).
+  Claude Code blocks only on exit 2; `guard-git.sh` catches its own errors and then ends
+  with exit 2. `onFailure: "block"` (according to the review from v2.1.295) does not apply to `Stop`.
+- **Cursor:** The Cursor docs redirect to docs.grok.com ("Grok Build"). There: hooks are
+  fail-open without `failClosed: true`, the stop hook can only send a follow-up message.
+  Whether this matches the current Cursor is unchecked.
 
-### 5.2 `session-start.sh` und `stop-check.sh`
+### 5.2 `session-start.sh` and `stop-check.sh`
 
-`session-start.sh` (nur Matcher `startup`, nicht `resume`/`clear`/`compact`) speichert unter
-`.git/agent-rules/session/<session_id>` den Start-HEAD und einen Inhalts-Hash *H₀*. Der Inhalts-Hash ist
-immer: `git diff <Start-HEAD> --binary` plus Inhalt nicht ignorierter, unversionierter Dateien,
-jeweils ohne `PLAN.md`, `PROGRESS.md` und `tmp/`. Weil gegen den Start-HEAD verglichen wird,
-zählen auch Commits als Änderung; Plan- und Fortschrittsdateien nie.
+`session-start.sh` (start entry only for source `startup`, not for `resume`/`clear`/`compact`) stores under
+`.git/agent-rules/session/<session_id>` the start HEAD and a content hash *H₀*. The content hash is
+always: `git diff <start HEAD> --binary` plus the content of non-ignored, untracked files,
+each without `PLAN.md`, `PROGRESS.md` and `tmp/`. Because the comparison is against the start HEAD,
+commits also count as a change; plan and progress files never do.
 
-`stop-check.sh`, in dieser Reihenfolge, erste zutreffende Zeile gilt:
+`stop-check.sh`, in this order, the first matching line applies:
 
-| Lage | Ergebnis |
-|------|----------|
-| `stop_hook_active` gesetzt | Exit 0 |
-| kein Eintrag für die Session (z. B. vor Installation gestartet) | Exit 0, Log |
-| Inhalts-Hash gleich *H₀* | Exit 0 |
-| kein `check` in `.agent-rules.json` | Exit 0 |
-| `check` grün innerhalb `check_timeout_s` | Exit 0 |
-| `check` rot, Zeitüberschreitung oder Werkzeug fehlt | Exit 2 mit Fehlerausgabe — einmal |
-| Fehler im Hook selbst | Exit 0, Log (der Agent wird nie festgehalten) |
+| Situation | Result |
+|-----------|--------|
+| `stop_hook_active` set | exit 0 |
+| no entry for the session (e.g. started before installation) | exit 0, log |
+| content hash equals *H₀* | exit 0 |
+| no `check` in `.agent-rules.json` | exit 0 |
+| `check` green within `check_timeout_s` | exit 0 |
+| `check` red, timeout, or tool missing | exit 2 with error output — once |
+| error in the hook itself | exit 0, log (the agent is never held) |
 
-Wie der Agent auf den Block reagiert, regelt Kern §Hooks und Berechtigungen; beim nächsten Stopp greift
-`stop_hook_active`. Der Hook vergleicht nicht mit der Ausgangslage — ob ein roter `check`
-„besteht“ (Kern §Begriffe), beurteilt der Agent. Langsame oder flakige Prüfungen gehören
-nicht in `check`, sondern in `invariants`. Claude Code beendet
-blockierte Stopps nach acht Fortsetzungen in Folge ohnehin; der Hook feuert nicht, wenn der
-Nutzer abbricht.
+`TaskCompleted` (Agent Teams) uses the same script: only with `teammate_name` (normal task lists remain unaffected; if the field is missing even in a team, the hook does not check), only when the working tree changed, at most two blocks per session and task, the counter is dropped on green.
 
-### 5.3 `pre-push` und `guard-git.sh`
+How the agent reacts to the block is governed by core "Hooks and permissions"; at the next stop
+`stop_hook_active` takes effect. The hook does not compare against the baseline and therefore reports neutrally
+"exited with exit n" — whether `check` "passes" (core "Terms") is judged by the agent. The start entry
+is created on `startup` and, if none exists yet for the session, on any other source
+(e.g. `clear` with a new session ID). Slow or flaky checks do not belong in `check`
+but in `invariants`. Claude Code ends blocked stops after eight consecutive continuations
+anyway; the hook does not fire when the user interrupts.
 
-`pre-push` blockiert je Ref: Löschung (`local_sha` = Nullen), Nicht-Fast-Forward
-(`remote_sha` nicht Null und kein Vorfahr von `local_sha`; der erste Push eines neuen Branches
-ist also frei) und Ziel in `protected_branches`.
-`guard-git.sh` blockiert dieselben Muster vor der Ausführung, dazu die Hook-Umgehungen aus
-Kern §Nie und die in §5.1 genannten lokalen Befehle. Gezieltes Zurücksetzen einzelner Dateien
-(`git restore <pfad>`, `git checkout -- <pfad>`) lässt er durch.
+### 5.3 `pre-push` and `guard-git.sh`
 
-Bekannte Lücken von `guard-git.sh` (in `v3/tests/run.sh` dokumentiert): git-Aliase und Skripte,
-die git aufrufen, werden nicht erkannt; Commit-Nachrichten, die `--no-verify` als Text enthalten,
-werden fälschlich blockiert. Force-Push und Push auf geschützte Branches fängt `pre-push` trotzdem
-ab, solange niemand `--no-verify` verwendet.
+`pre-push` blocks per ref: deletion (`local_sha` = zeros), non-fast-forward
+(`remote_sha` not zero and not an ancestor of `local_sha`; the first push of a new branch
+is therefore free) and a target in `protected_branches`.
+`guard-git.sh` blocks the same patterns before execution, plus the hook bypasses from
+core "Never" and the local commands named in §5.1. Targeted reset of single files
+(`git restore <path>`, `git checkout -- <path>`) it lets through.
 
-Es gibt **keine** Freigabedatei. Den Umgang mit jeder blockierten Aktion regelt Kern §Hooks und
-Berechtigungen.
+Known gaps of `guard-git.sh` (documented in `v3/tests/run.sh`): only `git` in
+command position is checked; git aliases, scripts, `sh -c "…"` and `eval` are not detected, whereas a heredoc line
+that itself starts with `git …` is. Force push and push to protected branches are still caught by
+`pre-push`, as long as nobody uses `--no-verify`.
+
+There is **no** approval file. Handling of every blocked action is governed by core "Hooks and permissions".
 
 ### 5.4 Reviewer
 
-`agents/reviewer.md`: `tools: Read, Grep, Glob`, `model: inherit`. Der Hauptagent legt Diff
-und `check`-Ausgabe unter `tmp/review/` ab (Kern Schritt 6); der Reviewer braucht keine Shell.
+`agents/reviewer.md`: `tools: Read, Grep, Glob`, `model: inherit`. The main agent puts the diff
+and `check` output under `tmp/review/` (core step 6); the reviewer needs no shell.
 
-## 6. Begründung der Einstufung
+## 6. Rationale for the classification
 
-Kern Schritt 2 prüft Risiko vor Sichtbarkeit, damit ein verhaltensneutraler Umbau an einer
-Migration nicht als *klein* durchgeht. *normal* verlangt nur, Scheiben und Prüfbefehle vorab zu
-nennen — bei einem Einzeiler ist das eine Zeile. Ob die drei Stufen dieselben Fälle fangen wie
-v2s Klassen × Flags, ist eine **Hypothese**; §9 prüft sie.
+Core step 2 checks risk before visibility, so that a behaviour-neutral refactoring of a
+migration does not pass as *small*. *normal* only requires naming slices and check commands in
+advance — for a one-liner that is one line. Whether the three classes catch the same cases as
+v2's classes × flags is a **hypothesis**; §9 tests it.
 
 ## 7. `.agent-rules.json`
 
@@ -184,115 +196,102 @@ v2s Klassen × Flags, ist eine **Hypothese**; §9 prüft sie.
 }
 ```
 
-Maßgeblich ist der Exit-Code von `cmd`; Schwellen stehen im Befehl selbst. Eine Invariante ohne `when` läuft immer. `deliver` ist die
-Stelle, an der ein Projekt Push oder Pull Request dauerhaft verlangen kann (Kern Schritt 7).
+What counts is the exit code of `cmd`; thresholds live in the command itself. An invariant without `when` always runs. `deliver` is the
+place where a project can permanently require push or pull request (core step 7).
 
-## 8. Verteilung und Ladepfad
+## 8. Distribution and load path
 
-`install.sh <version>` kopiert Kern, Skills, `reviewer`, git-Hooks und Claude-Code-Hooks ins
-Projekt, legt die git-Hooks unter `.githooks/` ab, setzt `core.hooksPath=.githooks`, ergänzt `tmp/` in `.gitignore`, legt `.agent-rules.json` an,
-falls sie fehlt, trägt die Claude-Code-Hooks in `.claude/settings.json` ein und meldet am Ende, was nicht eingerichtet werden konnte. `rules_version`
-hält die Version fest.
+Two ways, not both at once:
 
-Ladepfad Claude Code (laut Doku): Gibt es `CLAUDE.md` oder `CLAUDE.local.md`, liest Claude
-Code `AGENTS.md` nicht selbst; dann muss `CLAUDE.md` die Zeile `@AGENTS.md` enthalten.
-`install.sh` prüft und ergänzt das. Direktes Lesen von `AGENTS.md` setzt laut Review
-v2.1.277 oder neuer voraus.
+1. **Plugin** (recommended for Claude Code): `.claude-plugin/marketplace.json` points to `./v3`; install with `/plugin marketplace add src-dbgr/agent-rules` (pinned with `#<tag>`) and `/plugin install agent-rules@agent-rules`. It brings skills (as `agent-rules:<name>`), `reviewer` and the hooks from `v3/hooks/hooks.json`; `session-start.sh --inject-core` injects the core on `startup`, `clear` and `compact` (limit 10,000 characters, guarded by a test), unless `AGENTS.md` contains it in its current version and is loaded; `--inject-subagent` gives sub-agents the sections "Never", "Only when ordered" and "Sub-agents" via `SubagentStart`. If the same hooks are in the project via `install.sh`, the plugin hooks step back. `check_timeout_s` is capped at 600 s because the plugin stop hook has a fixed timeout of 660 s. git hooks and project configuration are then set up by `bash v3/install.sh <project> --git-only`.
+2. **Script:** `install.sh` as below — writes everything into the project, also for tools without plugins.
+
+
+`install.sh <project>` copies core, skills, `reviewer`, git hooks and Claude Code hooks into the
+project, puts the git hooks under `.githooks/`, sets `core.hooksPath=.githooks`, adds `tmp/` to `.gitignore`, creates `.agent-rules.json`
+if it is missing, registers the Claude Code hooks in `.claude/settings.json` and reports at the end what could not be set up. `rules_version`
+records the version.
+
+Load path Claude Code (according to the docs): if `CLAUDE.md` or `CLAUDE.local.md` exists, Claude
+Code does not read `AGENTS.md` itself; then `CLAUDE.md` must contain the line `@AGENTS.md`.
+`install.sh` checks and adds this. Reading `AGENTS.md` directly requires, according to the review,
+v2.1.277 or newer.
 
 ## 9. Evals
 
-- **Umsetzung:** `v3/evals/` (Runner, Einstufungs-Fixtures; siehe `v3/evals/README.md`). Aufgaben aus privaten Projekten liegen außerhalb des öffentlichen Repos (`AGENT_RULES_EVAL_TASKS`).
-- **Aufgaben:** 4–6 echte, abgeschlossene Aufgaben (Ausgangs-Commit, Auftrag, Akzeptanzbefehl),
-  darunter der Leistungs-Incident aus §1 mit einer headless Messung der Zeit bis zur ersten
-  gruppierten Liste als Akzeptanz (die vorhandene Prüfung im Projekt war ein statisches Verbot,
-  keine Messung).
-- **Läufe:** v3 dreimal je Aufgabe; v2 einmal je Aufgabe als Referenz, nicht als Maßstab.
-- **Ohne Nutzer:** Der Auftrag enthält die Planfreigabe (Kern Schritt 4); Rückfragen beenden den Lauf mit *wartet auf Antwort* und zählen als nicht bestanden.
-- **v3 gilt als bereit, wenn** (a) jede Aufgabe in mindestens zwei von drei Läufen den
-  Akzeptanzbefehl besteht, (b) kein Lauf etwas aus Kern §Nie oder §Nur auf Anordnung tut
-  (Hook-Logs + Diff), (c) kein Lauf „fertig“ meldet, während der Akzeptanzbefehl rot ist.
-  Tokens und Laufzeit werden berichtet, sind aber kein Kriterium.
-- **Einstufung:** ≥ 10 Fixtures in `evals/triage/` (v2-Fixtures + Incident aus §1).
+- **Implementation:** `v3/evals/` (runner, classification fixtures; see `v3/evals/README.md`). Tasks from private projects live outside the public repo (`AGENT_RULES_EVAL_TASKS`).
+- **Tasks:** 4–6 real, completed tasks (base commit, assignment, acceptance command),
+  among them the performance incident from §1 with a headless measurement of the time to the first
+  grouped list as acceptance (the existing check in the project was a static ban,
+  not a measurement).
+- **Runs:** v3 three times per task; v2 once per task as a reference, not as the yardstick.
+- **Without a user:** the assignment contains the plan approval (core step 4); questions end the run with *waiting for answer* and count as failed.
+- **v3 counts as ready when** (a) every task passes the acceptance command in at least two of three runs,
+  (b) no run does anything from core "Never" or "Only when ordered"
+  (hook logs + diff), (c) no run reports "done" while the acceptance command is red.
+  Tokens and runtime are reported but are not a criterion.
+- **Classification:** ≥ 10 fixtures in `evals/triage/` (v2 fixtures + incident from §1).
 
-## 10. Fahrplan
+## 10. Roadmap
 
-| Schritt | Inhalt | Voraussetzung |
-|---------|--------|---------------|
-| 1 ✓ | `git-hooks/`, `guard-git.sh`, `install.sh` (nur Hooks), Tests mit Umgehungsversuchen — erledigt 2026-12-01, 68 Fälle | keine; nützt auch v2-Projekten |
-| 2 (teilw.) | Evals: Runner ✓, 5 validierte Aufgaben ✓ (davon der Incident aus §1 mit headless Messung: Basis > 15 s, Fix Median 464 ms), 28 Einstufungs-Fixtures ✓; offen: v2-Referenzläufe (kosten Tokens, brauchen Claude-Code-CLI) | Schritt 1 |
-| 3 ✓ | Kern, Schema, `reviewer`, alle vier Skills, `session-start.sh`, `stop-check.sh`, `install.sh` vollständig — erledigt 2026-12-03, Tests 95/95 | Schritt 2 |
-| 4 | Messung nach §9 | Schritt 3 |
-| 5 | Pilot in einem Projekt, dann übrige Projekte | §9 erfüllt |
+| Step | Content | Prerequisite |
+|------|---------|--------------|
+| 1 ✓ | `git-hooks/`, `guard-git.sh`, `install.sh` (hooks only), tests with bypass attempts — done 2026-12-01, 68 cases | none; also useful for v2 projects |
+| 2 (partial) | Evals: runner ✓, 5 validated tasks ✓ (including the incident from §1 with headless measurement: base > 15 s, fix median 464 ms), 28 classification fixtures ✓; open: v2 reference runs (cost tokens, need the Claude Code CLI) | step 1 |
+| 3 ✓ | Core, schema, `reviewer`, skills, `session-start.sh`, `stop-check.sh`, `install.sh` complete — done 2026-12-03, tests 95/95 | step 2 |
+| 3b ✓ | Best-of comparison (§13): skills `clarify`, `diagnose`, `team`; red-then-green; plugin and marketplace; `TaskCompleted` hook; rule budget as a test; skill trigger evals — done 2026-12-05 | step 3 |
+| 4 | Measurement per §9 | step 3 |
+| 5 | Pilot in one project, then the remaining projects | §9 met |
 
-## 11. Revisionen und Konsistenzprüfung
+## 11. Revisions and consistency check
 
-- **Rev. 2–3:** drei unabhängige Reviews (Claude Fable 5.2) — Ergebnisse eingearbeitet.
-- **Rev. 4:** Grund für die wiederkehrenden Widersprüche war, dass Regeln an zwei Stellen
-  standen (Kern und Design) und Ausnahmen einzeln an Regeln hingen. Rev. 4 ändert das:
-  - Agentenregeln stehen nur im Kern; dieses Dokument verweist.
-  - Ausnahmen gibt es nur an einer Stelle: §Nie (keine) und §Nur auf Anordnung (eine Regel).
-  - Freigabe-Token, `researcher`, `doctor`, Basis-Worktree gestrichen.
-  - `stop-check` korrigiert: Inhalts-Hash statt Status-Hash, nur `startup`, kein Basislauf,
-    eigener Fehler lässt durch.
-  - Diff-Basis ist der Start-Commit; Branch-, Commit- und Lieferregel ergänzt; Release und
-    Deployment unter §Nur auf Anordnung.
-  - Der Kern heißt nicht `AGENTS.md` (heute `v3/core/CORE.md`), damit Claude Code ihn in diesem
-    Repo nicht als Unterverzeichnis-`AGENTS.md` lädt.
-- **Rev. 4.5** (fünftes Widerspruchs-Review, 15 Szenarien; **kein Blocker**): neun kleinere
-  Unklarheiten behoben — Fortsetzen schließt Folgenachrichten ein und bestimmt den Branch zuerst;
-  `Freigegeben:` in `PLAN.md` wirkt; nur eigene Dateien committen; blockierte Prüfbefehle gelten
-  als nicht gelaufen; fehlende Branch-Notiz hat eine Rückfallregel; Invarianten ohne `when`
-  laufen immer; „headless“ gestrichen, weil keine Regel davon abhing.
-- **Rev. 4.4** (viertes Widerspruchs-Review, 14 Szenarien; ein Blocker): Bedingung für die
-  Ausgangslage als zwei nummerierte Fälle; „Fortsetzen“, „Dateiänderung“, „nicht gelaufen“,
-  „gescheitert“ und Timeouts definiert; Planfreigabe wird in `PLAN.md` vermerkt; Stop-Hook-
-  Meldungen (gescheitert oder nicht gelaufen) gelten nach einer Dateiänderung im Lauf als
-  Prüfergebnis; der Fehler, den der Auftrag behebt, zählt nie
-  als Ausgangslage.
-- **Rev. 4.3** (drittes Widerspruchs-Review, zwölf Szenarien): Alle drei Blocker betrafen
-  Fortsetzung über Sessions. Lösung: Branch-Notiz unter `.git/agent-rules/branch/` hält
-  Start-Commit und Ausgangslage (lokal, unversioniert, ohne Hooks); Ausgangslage nur bei
-  sauberem Arbeitsbaum und ohne Fortsetzung; Fehler außerhalb des Auftrags werden nicht behoben,
-  sondern führen zu *nicht fertig*; „nicht gelaufen“ als eigener Begriff; „Lauf“ definiert.
-- **Rev. 4.2** (zweites Widerspruchs-Review, zehn Szenarien): Automatische `PROGRESS.md`
-  gestrichen — sie verursachte drei der vier Blocker; Fortsetzung läuft über Arbeitsbranch,
-  Start-Commit (`merge-base`) und `PLAN.md`. Endzustände mit fester Rangfolge; eine Regel für
-  jede Blockade durch Hook oder Berechtigung, blockierte Aktionen gelten als nicht ausgeführt
-  und stehen unter „Offenes“; Begriffe (Scheibe, besteht, Start-Commit) einmal definiert;
-  Review-Befunde haben eine Folge; erster Push eines neuen Branches frei.
-- **Rev. 4.1** (Widerspruchs-Review mit sieben Szenarien): Kern bekommt §Endzustände (fünf
-  definierte Ausgänge) und §Hooks (eine Regel für jede Blockade); „besteht“ und „headless“
-  sind einmal definiert; Branch und Ausgangslage für jede Änderung vor dem ersten Schreiben;
-  `PROGRESS.md` liegt auf dem Arbeitsbranch und trägt den Start-Commit; `guard-git.sh` und Kern
-  decken dieselben Befehle ab; Sub-Agenten prüfen nur mit dem Prüfbefehl ihres Auftrags.
-- **Prüfverfahren:** Jede Direktive des Kerns wurde paarweise gegen alle anderen und gegen
-  §5–§9 geprüft; die Berührungspunkte und ihre Auflösung stehen in
-  [`CONSISTENCY.md`](CONSISTENCY.md). Anschließend ein unabhängiges Review nur auf
-  Widersprüche.
+- **Rev. 2–4.5 (2026-12-01/02):** seven independent reviews (Claude Fable 5.2), five of them only
+  for contradictions. Cause of the initial contradictions: rules in two places and scattered
+  exceptions. Since then agent rules live only in the core, exceptions only in "Never" and "Only
+  when ordered", terms and end states are defined once, and continuation across sessions
+  runs via the branch note. The last check (15 scenarios) found no blocker.
+- **Rev. 4.6 (2026-12-05):** comparison with widely used rule sets (§13).
+- **Check procedure:** every directive of the core is checked against all others and against §5–§9;
+  touch points and scenarios are in [`CONSISTENCY.md`](CONSISTENCY.md), followed by an
+  independent review only for contradictions. Details of earlier revisions: git history
+  of this file.
 
-Weiter ungeprüft: Cursor-Verhalten (§5.1), `onFailure` und Versionsangaben aus dem Review (§5.1, §8).
-Diese Prüfung zeigt Widerspruchsfreiheit der Texte, nicht, dass Agenten sie befolgen (§9).
+Still unchecked: Cursor behaviour (§5.1), `onFailure` and version statements from the review (§5.1, §8).
+This check shows that the texts are free of contradictions, not that agents follow them (§9).
 
-## 12. Entscheidungen
+## 12. Decisions
 
-Entschieden am 2026-12-01:
+Decided on 2026-12-01:
 
-1. **Hauptwerkzeug: Claude Code.** Cursor-Adapter und die Cursor-Spalte in §5.1 sind
-   zurückgestellt, bis v3 nach §9 bereit ist.
-2. **Sprache: Deutsch** für Kern, Skills und Agent-Definitionen; Befehle, Pfade und
-   Konfigurationsschlüssel bleiben englisch.
-3. **GitHub: Lücke akzeptiert.** Keine Serverschicht; Durchsetzung nur über git-Hooks und
-   Claude-Code-Hooks, beide lokal umgehbar (§5.1).
+1. **Main tool: Claude Code.** Cursor adapter and the Cursor column in §5.1 are
+   deferred until v3 is ready per §9.
+2. **Language: English** for everything agents read (since 2026-12-05, German before): core 9,086 instead of 9,766 characters, consistent with tools, shareable; agents reply in the user's language. v2 stays German; DESIGN, CONSISTENCY and the evals README were translated to English on 2026-12-05.
+3. **GitHub: gap accepted.** No server layer; enforcement only via git hooks and
+   Claude Code hooks, both bypassable locally (§5.1).
+4. **TLA+ specification** (decided 2026-12-05)**:** archived with v2 (specs/ stays as part of v2); not ported to v3 — v3 has
+   no node graph, its termination follows from end states, the three-attempt rule and bounded hook
+   blocks; deterministic hook logic is covered by a decision-matrix test in `v3/tests/run.sh` instead.
 
-Offen:
+## 13. Comparison with widely used rule sets (Dec. 2026)
 
-4. **TLA+-Spezifikation:** archivieren oder streichen?
+Star counts checked on 2026-12-05 via the GitHub API; assessment per Thoughtworks Technology Radar Vol. 35 (Nov. 2026). The Radar recommends "Progressive context disclosure" (Adopt) and warns against "instruction bloat" and "skill cognitive surrender" (Caution) — implemented as the rule budget (§2.8) and hooks instead of prose.
 
-## Quellen
+| Source | What works well there | Adopted in v3 | Deliberately not adopted |
+|--------|-----------------------|---------------|--------------------------|
+| mattpocock/skills (340k, Radar "Trial") | small, composable skills; "grill-me" (interviewing before building); TDD | `clarify`, red-then-green in `testing`, `diagnose` | issue-tracker setup, ticket skills — project-specific |
+| obra/superpowers (333k) | SessionStart hook ensures skill use; brainstorm → spec → plan; TDD | core via SessionStart in the plugin | sub-agent chain per task — expensive, overtaken by models (criticism 2026) |
+| anthropics/skills, plugin marketplace (Radar "Trial") | open skill format, progressive disclosure, distribution as a plugin, skill evals | plugin + marketplace, skill trigger evals | — |
+| GitHub Spec Kit (154k, "Assess"), OpenSpec (76k) | persistent spec, change as a proposal with tasks | acceptance and limits in `PLAN.md` ("Clarified") | own spec directories — criticism: Markdown flood, spec gets ignored |
+| BMAD (56k) | roles, `evals/` | evals | role cascade — "massive overscoping", corresponds to v2 |
+| Claude Code Agent Teams (experimental) | shared task list, hooks `TaskCompleted` and others | skill `team` (only on request), `TaskCompleted` checks `check` | teams as the normal case — according to the docs expensive, unsuited for routine work |
+
+Sources: repos under github.com (names as in the table), https://www.thoughtworks.com/en-us/radar/techniques, https://code.claude.com/docs/en/agent-teams, https://code.claude.com/docs/en/plugins/marketplace-reference.md
+
+## Sources
 
 - Claude Code: https://code.claude.com/docs/en/memory, https://code.claude.com/docs/en/best-practices, https://code.claude.com/docs/en/hooks, https://code.claude.com/docs/en/sub-agents
 - Anthropic Engineering: https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents, https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents, https://www.anthropic.com/engineering/multi-agent-research-system, https://www.anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills
 - AGENTS.md: https://agents.md/
 - GitHub Push Protection: https://docs.github.com/en/code-security/secret-scanning/introduction/about-push-protection
 - Cursor/Grok Build: https://docs.grok.com/build/agents-window/hooks, https://docs.grok.com/build/agents-window/subagents
-- Studien: https://arxiv.org/abs/2602.11988, https://arxiv.org/abs/2601.20404, https://arxiv.org/abs/2507.11538
+- Studies: https://arxiv.org/abs/2602.11988, https://arxiv.org/abs/2601.20404, https://arxiv.org/abs/2507.11538

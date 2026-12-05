@@ -1,55 +1,55 @@
-# v3-Evals
+# v3 evals
 
-Misst, ob v3 Agenten besser arbeiten lässt als v2 (DESIGN §9). Alles läuft in Wegwerf-Klonen;
-die Projekt-Repos werden nur gelesen.
+Measures whether v3 makes agents work better than v2 (DESIGN §9). Everything runs in throwaway clones;
+the project repos are only read.
 
-## Aufbau
+## Layout
 
-- `run.sh` — Runner; Ergebnisse landen in `results/` (gitignored).
-- `triage/cases.json` — 28 Einstufungs-Fälle für Kern Schritt 2.
-- Aufgaben liegen **nicht** in diesem öffentlichen Repo, sondern in `AGENT_RULES_EVAL_TASKS`
-  (Default `~/.config/agent-rules/evals/tasks/`), weil sie aus privaten Projekten stammen.
+- `run.sh` — runner; results go to `results/` (gitignored).
+- `triage/cases.json` — 28 classification cases for core step 2.
+- Tasks are **not** in this public repo but in `AGENT_RULES_EVAL_TASKS`
+  (default `~/.config/agent-rules/evals/tasks/`), because they come from private projects.
 
-## Aufgabenformat
+## Task format
 
 `<tasks>/<id>/task.json`:
 
 ```json
 {
-  "id": "t1-beispiel",
-  "status": "entwurf",
-  "repo": "pfad/unter/AGENT_RULES_EVAL_REPOS",
-  "base": "<sha vor dem Fix>",
-  "fix": "<sha des echten Fixes>",
-  "stufe": "normal",
-  "prompt": "Auftrag, wie ein Nutzer ihn schreiben würde — ohne die Lösung zu verraten.",
+  "id": "t1-example",
+  "status": "draft",
+  "repo": "path/under/AGENT_RULES_EVAL_REPOS",
+  "base": "<sha before the fix>",
+  "fix": "<sha of the real fix>",
+  "level": "normal",
+  "prompt": "Task as a user would write it — without giving away the solution.",
   "setup": "npm ci --no-audit --no-fund",
   "check": "npx jest --silent",
-  "hidden_tests": ["pfad/zum/test/aus/dem/fix.test.js"],
-  "accept": "npx jest pfad/zum/test/aus/dem/fix.test.js",
+  "hidden_tests": ["path/to/test/from/the/fix.test.js"],
+  "accept": "npx jest path/to/test/from/the/fix.test.js",
   "timeout_s": 2400
 }
 ```
 
-Versteckte Tests stammen aus dem Fix-Commit und kommen erst nach dem Agentenlauf in den Klon.
-Sie dürfen nur Schnittstellen benutzen, die es auf dem Basis-Commit schon gibt. Wo es keine
-Tests gibt, liegt neben `task.json` ein `accept.sh`; `accept` ist dann `bash .eval-accept.sh`.
+Hidden tests come from the fix commit and are put into the clone only after the agent run.
+They may only use interfaces that already exist on the base commit. Where there are no
+tests, an `accept.sh` sits next to `task.json`; `accept` is then `bash .eval-accept.sh`.
 
-## Ablauf
+## Procedure
 
 ```bash
 bash v3/evals/run.sh list
-bash v3/evals/run.sh validate <id>                 # kostenlos: Basis rot, Fix grün → status "bereit" setzen
-DRY_RUN=1 bash v3/evals/run.sh run <id> v2 1        # zeigt den Aufruf, kostet nichts
+bash v3/evals/run.sh validate <id>                 # free: base red, fix green → set status "ready"
+DRY_RUN=1 bash v3/evals/run.sh run <id> v2 1        # shows the call, costs nothing
 ```
 
-Echte Läufe kosten Tokens und brauchen das Claude-Code-CLI:
+Real runs cost tokens and need the Claude Code CLI:
 
 ```bash
-CLAUDE_BIN=/pfad/zu/claude AGENT_RULES_EVAL_ALLOW_BYPASS=1 bash v3/evals/run.sh run <id> v2 3
+CLAUDE_BIN=/path/to/claude AGENT_RULES_EVAL_ALLOW_BYPASS=1 bash v3/evals/run.sh run <id> v2 3
 bash v3/evals/run.sh report
 ```
 
-Der Agent läuft mit `--permission-mode bypassPermissions` in einem flachen Klon ohne Remote
-und ohne spätere Historie. Er kann trotzdem auf andere Pfade des Rechners zugreifen; wer das
-nicht will, startet den Runner in einer VM oder einem Container.
+The agent runs with `--permission-mode bypassPermissions` in a shallow clone without a remote
+and without later history. It can still access other paths on the machine; anyone who does
+not want that starts the runner in a VM or a container.

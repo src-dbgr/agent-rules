@@ -1,63 +1,78 @@
 ---
 name: testing
-description: Welche Tests Mehrwert haben, welche nicht, und wie Oberfläche und Leistung geprüft werden. Laden, wenn du Tests schreibst oder reviewst, oder wenn eine Änderung Oberfläche oder Leistung betrifft (Kern Schritt 6).
+description: Red-then-green, which tests add value, and how UI and performance are checked. Load before a slice changes behaviour (core step 5), when writing or reviewing tests, or when UI or performance are affected.
 ---
 
-# Testen mit Mehrwert
+# Testing with value
 
-Leitidee: Fehlerklassen möglichst durch Schnitt und Verträge unmöglich machen; Tests sind das
-Netz darunter — scharf, nicht aufgebläht. Übernommen aus v2 `modules/quality.md`.
+Guiding idea: make classes of bugs impossible through structure and contracts where you can;
+tests are the net underneath — sharp, not bloated. Carried over from v2 `modules/quality.md`.
 
-## Regression durch Aufbau verhindern
+## Prevent regressions by design
 
-- **Abhängigkeitsregel:** Innere Schichten kennen keine äußeren Details. Keine Zyklen.
-- **Schmale, stabile Verträge:** Öffentliche Schnittstellen, Events und Schemas versionieren;
-  Breaking Changes sind *riskant* (Kern Schritt 2).
-- **Eine Schreibautorität je Datum.** Parallele Arbeit bekommt getrennte Dateien.
-- **Idempotente Grenzen:** Wiederholen ergibt denselben Zustand.
-- **Riskante Umschaltungen** hinter Schalter oder Adapter, damit der Rückweg kein Hotfix ist.
-- **Charakterisierung vor Umbau:** Bei Altcode erst das Verhalten mit wenigen Tests festhalten.
+- **Dependency rule:** inner layers know no outer details. No cycles.
+- **Narrow, stable contracts:** version public interfaces, events and schemas; breaking changes
+  are *risky* (core step 2).
+- **One writer per datum.** Parallel work gets separate files.
+- **Idempotent boundaries:** repeating yields the same state.
+- **Risky cutovers** behind a flag or adapter, so the way back is not a hotfix.
+- **Characterise before rebuilding:** for legacy code pin the behaviour with a few tests first.
 
-## Was getestet werden muss
+## Red, then green
 
-| Ebene | Zweck | Wann |
-|-------|-------|------|
-| Vertrag / Schema | kaputte Schnittstellen sofort sehen | öffentliche APIs, Events, Persistenz |
-| Unit am Fachkern | Invarianten der Logik | reine Logik ohne I/O |
-| Integration an Grenzen | Adapter, DB, Queue | wo echte Grenzen existieren |
-| Charakterisierung | Altverhalten halten | vor riskantem Umbau |
-| Gezielte Regression | genau der Fehler, der behoben wurde | nach jedem Fix — Pflicht |
-| E2E / visuell | wenige kritische Nutzerpfade | nicht jeder Klick |
+For every behaviour change and every bug:
 
-## Was nicht getestet wird
+1. Write the test that requires the new behaviour or shows the bug first.
+2. Run it and see it **fail** — for the expected reason, not because of a typo.
+3. Write the smallest code that makes it pass. Then clean up; the test stays green.
+4. A test you never saw fail proves nothing.
+5. One test, then the code — not all tests up front. Test through the unit's public interface,
+   not its internals.
 
-- Getter, Setter, Framework-Kleber ohne Logik
-- private Hilfsfunktionen, die sich beim Refactoring drehen
-- Spiegel des Produktionscodes („alles gemockt, assert true“)
-- Snapshot-Wände ohne Aussage
-- dieselbe Invariante auf drei Ebenen
-- Tests nur, weil ein Coverage-Werkzeug rot war
+Where this is not possible (UI without testability, prototype), say so in the report and name
+how you checked instead.
 
-Faustregel: Wenn der Test fehlschlägt — würde ein Nutzer oder ein Vertrag brechen? Sonst
-streichen oder auf die richtige Ebene heben.
+## What must be tested
 
-## Oberfläche (`when: ui`)
+| Level | Purpose | When |
+|-------|---------|------|
+| Contract / schema | see broken interfaces at once | public APIs, events, persistence |
+| Unit at the domain core | invariants of the logic | pure logic without I/O |
+| Integration at boundaries | adapters, DB, queue | where real boundaries exist |
+| Characterisation | keep legacy behaviour | before a risky rebuild |
+| Targeted regression | exactly the bug that was fixed | after every fix — mandatory |
+| E2E / visual | a few critical user paths | not every click |
 
-1. Wenige kritische Pfade automatisiert, mit dem Werkzeug des Projekts (typisch Playwright):
-   Normalfall plus relevante Leer- und Fehlerzustände.
-2. Visuelle Regression nur, wo Layout regressionsanfällig ist; schmale Ausschnitte.
-3. Bei komplexer Oberfläche zusätzlich Screenshots ansehen und gegen den Auftrag prüfen.
-4. Prüf-Screenshots liegen unter `tmp/`, nie im Commit. Baselines der Produkt-Suite verwaltet
-   das Projekt nach seiner Konvention.
+## What is not tested
 
-## Leistung (`when: perf`)
+- getters, setters, framework glue without logic
+- private helpers that change with every refactoring
+- mirrors of production code ("everything mocked, assert true")
+- snapshot walls without meaning
+- the same invariant on three levels
+- tests only because a coverage tool was red
 
-1. Erst messen, dann ändern: derselbe Befehl zeigt das Problem vorher und die Behebung nachher.
-2. Gemessen wird, was der Nutzer spürt (z. B. Zeit bis die Liste steht), nicht ein Hilfswert.
-3. Mehrere Läufe, Median; frischer Zustand je Lauf, wenn der erste Start das Problem ist.
-4. Die Schwelle steht im Befehl der Invariante; Exit 0 heißt bestanden.
-5. Langsame oder schwankende Messungen gehören in `invariants`, nicht in `check`.
+Rule of thumb: if the test fails — would a user or a contract break? If not, do not write it or
+move it to the right level. Deleting or weakening existing tests only when ordered (core).
 
-## Abschluss
+## UI (`when: ui`)
 
-Im Bericht: welche Tests neu sind und warum, welche du bewusst nicht geschrieben hast.
+1. A few critical paths automated with the project's tool (typically Playwright): normal case
+   plus relevant empty and error states.
+2. Visual regression only where layout is prone to regress; narrow crops.
+3. For complex UI also look at screenshots and check them against the task.
+4. Verification screenshots are stored under `tmp/`, never in a commit. Baselines of the product suite are
+   managed by the project's convention.
+
+## Performance (`when: perf`)
+
+1. Measure first, then change: the same command shows the problem before and the fix after.
+2. Measure what the user feels (e.g. time until the list is ready), not a proxy value.
+3. Several runs, median; fresh state per run if the first start is the problem.
+4. The threshold lives in the invariant's command; exit 0 means passed.
+5. Slow or noisy measurements belong in `invariants`, not in `check` — propose them; change
+   `.agent-rules.json` only when the user orders it (core, "Only when ordered").
+
+## Finish
+
+In the report: which tests are new and why, which you deliberately did not write.

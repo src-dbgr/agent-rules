@@ -1,44 +1,43 @@
 ---
 name: long-task
-description: Stand einer Aufgabe in PROGRESS.md festhalten, damit eine spätere Session sie fortsetzen kann. Nur laden, wenn der Nutzer ausdrücklich will, dass eine Aufgabe über mehrere Sessions läuft.
+description: Record a task's state in PROGRESS.md so a later session can resume it. Load only when the user explicitly wants a task to span several sessions.
 ---
 
-# Lange Aufgaben
+# Long tasks
 
-Der Zustand einer Aufgabe steht in Git (Arbeitsbranch, Commits, `PLAN.md`) und in der
-Branch-Notiz (Start-Commit, Ausgangslage). `PROGRESS.md` ergänzt das um das, was Git nicht
-weiß: was als Nächstes kommt und warum.
+A task's state lives in Git (working branch, commits, `PLAN.md`) and in the branch note (start
+commit, baseline). `PROGRESS.md` adds what Git does not know: what comes next and why.
 
-## Wann
+## When
 
-- Der Nutzer sagt, die Aufgabe soll über mehrere Sessions laufen, oder
-- er bittet darum, den Stand für später festzuhalten.
+- The user says the task should span several sessions, or
+- asks you to record the state for later.
 
-## `PROGRESS.md` (im Arbeitsbranch, committet)
+## `PROGRESS.md` (on the working branch, committed)
 
 ```markdown
-# Fortschritt: <Aufgabe>
+# Progress: <task>
 
-Stand: <Datum> · Endzustand des letzten Laufs: <fertig | nicht fertig | nicht geprüft | wartet auf …>
+As of: <date> · end state of the last run: <done | not done | unverified | waiting for …>
 
-## Erledigt
-- <Scheibe> — Commit <sha>, Prüfbefehl <Befehl> Exit 0
+## Done
+- <slice> — commit <sha>, check command <command> exit 0
 
-## Als Nächstes
-1. <kleinster nächster Schritt mit Prüfbefehl>
+## Next
+1. <smallest next step with check command>
 
-## Offen und Annahmen
+## Open items and assumptions
 - …
 
-## Sackgassen
-- <was versucht wurde und warum es nicht ging — damit es niemand wiederholt>
+## Dead ends
+- <what was tried and why it did not work — so nobody repeats it>
 ```
 
-## Beim Fortsetzen
+## When resuming
 
-1. Auf den Arbeitsbranch wechseln, `PROGRESS.md`, `PLAN.md`, Branch-Notiz und
-   `git log <Start-Commit>..HEAD` lesen.
-2. `check` ausführen und mit dem Stand in `PROGRESS.md` vergleichen.
-3. Mit „Als Nächstes“ weitermachen.
+1. Switch to the working branch, read `PROGRESS.md`, `PLAN.md`, the branch note and
+   `git log <start commit>..HEAD`.
+2. Run `check` and compare with the state in `PROGRESS.md`.
+3. Continue with "Next".
 
-Ist die Aufgabe *fertig*, wird `PROGRESS.md` gelöscht und das committet.
+When the task is *done*, delete `PROGRESS.md` and commit that.

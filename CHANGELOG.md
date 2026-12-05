@@ -8,22 +8,29 @@ Das Regelwerk verlangt für jede Änderung eine **bewusste Versionserhöhung**
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/);
 Versionierung semantisch (MAJOR.MINOR.PATCH) auf das Gesetzbuch als Ganzes.
 
-## Unreleased — v3-Vorschau (v2.1.2 bleibt normativ)
+## v3 3.0.0-preview.1 — 2026-12-05 (preview; v2.1.2 stays normative)
 
-Betrifft nicht das Gesetzbuch v2 (Normtexte, Schemas, Konfiguration unverändert), daher kein
-Versions-Bump; v3 bekommt bei seiner Freigabe eine eigene Version 3.0.0.
+Does not affect lawbook v2 (normative texts, schemas, configuration unchanged), hence no
+version bump; v3 gets its own version 3.0.0 on approval.
 
 ### Added
-- `docs/v3/`: Design, Konsistenzprüfung und Entscheidungen für v3.
-- `v3/core/CORE.md`: Kern mit Begriffen, Ablauf in acht Schritten, Endzuständen, „Nie“ und „Nur auf Anordnung“.
-- `v3/git-hooks/` (`pre-push`, `pre-commit`) und `v3/hooks/` (`v3/hooks/guard-git.sh`, `v3/hooks/session-start.sh`, `v3/hooks/stop-check.sh`).
-- `v3/agents/reviewer.md`, Skills `plan-and-slice`, `testing`, `deliver`, `long-task`.
-- `v3/templates/`: Schema und Beispiel für die Projektdatei .agent-rules.json.
-- `v3/install.sh` (auch `--hooks-only`), `v3/tests/run.sh`, `v3/evals/` (Runner, Einstufungs-Fälle).
-- CI führt die v3-Tests aus und prüft das Schema.
+- `docs/v3/`: design, consistency check and decisions for v3.
+- `v3/core/CORE.md`: core with terms, workflow in eight steps, end states, "Never" and "Only when ordered".
+- `v3/git-hooks/` (`pre-push`, `pre-commit`) and `v3/hooks/` (`v3/hooks/guard-git.sh`, `v3/hooks/session-start.sh`, `v3/hooks/stop-check.sh`).
+- `v3/agents/reviewer.md`, skills `plan-and-slice`, `testing`, `deliver`, `long-task`.
+- `v3/templates/`: schema and example for the project file .agent-rules.json.
+- `v3/install.sh` (also `--hooks-only`), `v3/tests/run.sh`, `v3/evals/` (runner, classification cases).
+- CI runs the v3 tests and checks the schema.
+- Skills `clarify` (interviewing before building), `diagnose` (narrowing down bugs) and `team` (Agent Teams, only on request); `testing` requires red-then-green.
+- v3 as a Claude Code plugin (`v3/.claude-plugin/plugin.json`, `v3/hooks/hooks.json`) with a marketplace in the repo root; `session-start.sh --inject-core` injects the core.
+- `TaskCompleted` hook for Agent Teams; `install.sh --git-only`.
+- Rule budget as a test (core ≤ 150 lines, skills ≤ 300 lines) and skill trigger evals (`v3/evals/run.sh skills`).
+- `docs/v3/DESIGN.md` §13: comparison with widely used rule sets (Dec. 2026).
+- After independent review: test first in the core (step 5); `TaskCompleted` only in a team and only on a change; core injection robust (outdated version, missing import, 10,000-character limit) and `SubagentStart` for sub-agents; plugin hooks step back when hooks are installed.
 
 ### Changed
-- `manifest.json`: `v3/**` ist aus dem v2-Prüfumfang ausgenommen.
+- `manifest.json`: `v3/**` is excluded from the v2 check scope.
+- v3 in English: core, skills (`klaeren` is now called `clarify`), `reviewer`, hook and installer messages, plugin, eval prompts; agents reply in the user's language. Terms: *done*, *not done*, *unverified*, *waiting for answer*, *waiting for plan approval*; classes *small*, *normal*, *risky*; file baseline.txt in the branch note, line `Approved: <date>`. v2 stays German; DESIGN, CONSISTENCY and the evals README are now English too.
 
 ## [2.1.2] — 2026-09-10
 
