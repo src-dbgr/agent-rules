@@ -286,6 +286,13 @@ if command -v jq >/dev/null 2>&1; then
 fi
 
 # ---------------------------------------------------------------- Budget und Plugin-Paket
+# Agentensichtbare Texte sind englisch (keine deutschen Kernverweise in Meldungen)
+if grep -rn 'Kern §\|Nur auf Anordnung\|Endzustände' "$here/hooks" "$here/git-hooks" "$here/install.sh" "$here/core" "$here/skills" "$here/agents" | grep -v ':[[:space:]]*#' >/dev/null; then
+  bad "deutsche Kernverweise in agentensichtbaren Texten"
+else ok; fi
+mkdir -p "$work/repo/.claude/skills/klaeren" && printf -- '---\nname: klaeren\n---\n' > "$work/repo/.claude/skills/klaeren/SKILL.md"
+bash "$here/install.sh" "$work/repo" >/dev/null 2>&1
+[ ! -d "$work/repo/.claude/skills/klaeren" ] && [ -f "$work/repo/.claude/skills/clarify/SKILL.md" ] && ok || bad "altes Skill-Verzeichnis klaeren bleibt nach dem Update liegen"
 core_lines="$(wc -l < "$here/core/CORE.md" | tr -d ' ')"
 [ "$core_lines" -le 150 ] && ok || bad "Kern hat $core_lines Zeilen (Budget 150, DESIGN §2)"
 for d in "$here"/skills/*/; do

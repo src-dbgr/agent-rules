@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/src-dbgr/agent-rules/v3/templates/agent-rules.schema.json",
   "title": ".agent-rules.json (agent-rules v3)",
-  "description": "Projektkonfiguration für den v3-Kern (DESIGN §7). Maßgeblich ist der Exit-Code der Befehle.",
+  "description": "Project configuration for the v3 core (DESIGN §7). The exit code of each command is what counts.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -19,14 +19,14 @@
     "check": {
       "type": "string",
       "minLength": 1,
-      "description": "Schneller, deterministischer Prüfbefehl (Lint, Typen, Unit-Tests). Läuft auch im Stop-Hook."
+      "description": "Fast, deterministic check command (lint, types, unit tests). Also run by the Stop hook."
     },
     "check_timeout_s": {
       "type": "integer",
       "minimum": 10,
       "maximum": 600,
       "default": 300,
-      "description": "Höchstens 600 s: der Plugin-Stop-Hook hat ein festes Timeout von 660 s."
+      "description": "At most 600 s: the plugin Stop hook has a fixed timeout of 660 s."
     },
     "protected_branches": {
       "type": "array",
@@ -38,7 +38,7 @@
         "main",
         "master"
       ],
-      "description": "Branch-Namen oder Muster wie release/*."
+      "description": "Branch names or patterns such as release/*."
     },
     "deliver": {
       "type": "object",
@@ -71,7 +71,7 @@
           "cmd": {
             "type": "string",
             "minLength": 1,
-            "description": "Schwelle steht im Befehl; Exit 0 = besteht."
+            "description": "The threshold lives in the command; exit 0 = passes."
           },
           "timeout_s": {
             "type": "integer",
@@ -87,7 +87,7 @@
                 "perf"
               ]
             },
-            "description": "ui = Oberfläche betroffen, perf = Leistung betroffen; fehlt das Feld, läuft die Invariante immer."
+            "description": "ui = UI affected, perf = performance affected; without this field the invariant always runs."
           }
         }
       }

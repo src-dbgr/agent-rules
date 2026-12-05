@@ -47,7 +47,7 @@ agent-rules/
 │   └── agent-rules.schema.json
 ├── .claude-plugin/plugin.json  # v3/ ist zugleich ein Claude-Code-Plugin (§8)
 ├── skills/
-│   ├── klaeren/                # Befragen vor dem Bauen, eine Frage pro Antwort
+│   ├── clarify/                # Befragen vor dem Bauen, eine Frage pro Antwort
 │   ├── plan-and-slice/         # PLAN.md-Format, vertikale Scheiben
 │   ├── diagnose/               # reproduzieren, Hypothesen, Ursache belegen
 │   ├── testing/                # Rot-dann-grün, v2 quality.md inkl. UI und Leistung

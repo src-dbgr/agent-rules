@@ -15,7 +15,7 @@ tests are the net underneath — sharp, not bloated. Carried over from v2 `modul
   are *risky* (core step 2).
 - **One writer per datum.** Parallel work gets separate files.
 - **Idempotent boundaries:** repeating yields the same state.
-- **Risky switches** behind a flag or adapter, so the way back is not a hotfix.
+- **Risky cutovers** behind a flag or adapter, so the way back is not a hotfix.
 - **Characterise before rebuilding:** for legacy code pin the behaviour with a few tests first.
 
 ## Red, then green
@@ -61,7 +61,7 @@ move it to the right level. Deleting or weakening existing tests only when order
    plus relevant empty and error states.
 2. Visual regression only where layout is prone to regress; narrow crops.
 3. For complex UI also look at screenshots and check them against the task.
-4. Check screenshots live under `tmp/`, never in a commit. Baselines of the product suite are
+4. Verification screenshots are stored under `tmp/`, never in a commit. Baselines of the product suite are
    managed by the project's convention.
 
 ## Performance (`when: perf`)
@@ -70,8 +70,8 @@ move it to the right level. Deleting or weakening existing tests only when order
 2. Measure what the user feels (e.g. time until the list is ready), not a proxy value.
 3. Several runs, median; fresh state per run if the first start is the problem.
 4. The threshold lives in the invariant's command; exit 0 means passed.
-5. Slow or noisy measurements belong in `invariants`, not in `check` — propose them; only
-   someone who orders it changes `.agent-rules.json` (core, "Only when ordered").
+5. Slow or noisy measurements belong in `invariants`, not in `check` — propose them; change
+   `.agent-rules.json` only when the user orders it (core, "Only when ordered").
 
 ## Finish
 

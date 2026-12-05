@@ -42,12 +42,12 @@ teams.
 ## Lead and finish
 
 - You remain the main agent in the core's sense: classify, plan, commit, deliver, report.
-- Wait for the teammates' returns before merging results; do not start the same work in parallel
+- Wait for the teammates' returns before combining results; do not start the same work in parallel
   yourself.
 - A team task counts as done only when its check command passes. The `TaskCompleted` hook also
   runs `check` when the shared working tree has changed (at most two reports per task);
   teammates react to that per core, "Hooks and permissions".
 - Teammates do not commit; you commit their files (core step 5).
 - Teammates run nothing from "Only when ordered"; their permissions are yours.
-- At the end: shut teammates down, merge results, run `check` and invariants yourself, end state
+- At the end: shut teammates down, combine results, run `check` and invariants yourself, end state
   per core, "End states".

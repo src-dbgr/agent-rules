@@ -118,6 +118,12 @@ fi  # git_only
 # --- Kern, Agent, Skills -------------------------------------------------------------------
 if [ $hooks_only -eq 0 ]; then
   place "$src/agents/reviewer.md" "$target/.claude/agents/reviewer.md"
+  # Skill "klaeren" was renamed to "clarify"; remove the old copy if it is ours.
+  old="$target/.claude/skills/klaeren/SKILL.md"
+  if [ -f "$old" ] && grep -q '^name: klaeren$' "$old"; then
+    rm -f "$old"; rmdir "$target/.claude/skills/klaeren" 2>/dev/null || true
+    warn "old skill .claude/skills/klaeren removed (renamed to clarify)"
+  fi
   for d in "$src"/skills/*/; do
     n="$(basename "$d")"
     place "$d/SKILL.md" "$target/.claude/skills/$n/SKILL.md"

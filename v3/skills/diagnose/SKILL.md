@@ -43,7 +43,7 @@ green — and reverting that change turns it red again.
 - Fix the cause, not the symptom. No `try/catch` around the error, no longer timeout, no weaker
   assertion (core, "Only when ordered").
 - The repro command becomes the regression test. If it fits better as an invariant, propose that
-  in the report; only someone who orders it changes `.agent-rules.json` (core, "Only when
+  in the report; change `.agent-rules.json` only when the user orders it (core, "Only when
   ordered").
 - Look for the same pattern elsewhere; report findings instead of changing them unasked (core
   step 5).

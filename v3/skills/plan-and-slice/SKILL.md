@@ -20,7 +20,7 @@ step is checked. For *risky* work the user approves the plan (core step 4).
 <only after skill `clarify`: goal, acceptance with command, limits, user decisions>
 
 ## Class
-<class> — <which feature from core step 2 and why>
+<class> — <which criterion from core step 2 and why>
 
 ## Baseline
 <check and invariants before the first change: command, exit code, pre-existing errors>

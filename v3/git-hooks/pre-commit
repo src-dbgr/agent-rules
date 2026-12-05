@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# agent-rules v3 — pre-commit (DESIGN §5.1, Kern §Nie: Geheimnisse)
+# agent-rules v3 — pre-commit (DESIGN §5.1, core "Never": Geheimnisse)
 #
 # Scannt die gestagten Änderungen mit gitleaks. Fehlt gitleaks, wird blockiert:
 # ein nicht gelaufener Scan ist kein bestandener Scan.

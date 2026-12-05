@@ -13,7 +13,7 @@
 #   check rot, Zeitüberschreitung, Werkzeug fehlt    → Exit 2 mit Ausgabe (einmal)
 #   Fehler im Hook selbst                            → durchlassen (Log), nie festhalten
 #
-# Wie der Agent auf den Block reagiert, regelt Kern §Hooks und Berechtigungen.
+# Wie der Agent auf den Block reagiert, regelt core "Hooks and permissions".
 # Das ist ein Hindernis, kein Beweis; den Beweis liefert CI.
 
 set -u

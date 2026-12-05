@@ -2,8 +2,8 @@
 # agent-rules v3 — guard-git.sh: Claude-Code-PreToolUse-Hook für Bash (DESIGN §5.3)
 #
 # Blockiert vor der Ausführung (Exit 2, Grund auf stderr):
-#   Kern §Nie:               --no-verify / commit -n, core.hooksPath umbiegen
-#   Kern §Nur auf Anordnung: Force-Push, Push auf geschützte Branches, Remote-Branch löschen,
+#   core "Never":               --no-verify / commit -n, core.hooksPath umbiegen
+#   core "Only when ordered": Force-Push, Push auf geschützte Branches, Remote-Branch löschen,
 #                            branch -D, reset --hard, checkout -f / checkout -- ., restore .,
 #                            clean -f, stash drop/clear
 #
@@ -101,7 +101,7 @@ check_segment() {
   while [ $i -lt $n ]; do
     case "${t[$i]}" in
       -c) case "${t[$((i+1))]:-}" in
-            [cC][oO][rR][eE].[hH][oO][oO][kK][sS][pP][aA][tT][hH]*) block "git -c core.hooksPath=… schaltet Hooks ab (Kern §Nie)." ;;
+            [cC][oO][rR][eE].[hH][oO][oO][kK][sS][pP][aA][tT][hH]*) block "git -c core.hooksPath=… disables hooks (core, \"Never\")." ;;
           esac
           i=$((i+2)) ;;
       -C|--git-dir|--work-tree|--namespace) i=$((i+2)) ;;
@@ -118,7 +118,7 @@ check_segment() {
   case "$sub" in
     merge|am|rebase|cherry-pick|revert|push)
       for x in ${a[@]+"${a[@]}"}; do
-        [ "$x" = "--no-verify" ] && block "git $sub --no-verify umgeht Hooks (Kern §Nie)."
+        [ "$x" = "--no-verify" ] && block "git $sub --no-verify bypasses hooks (core, \"Never\")."
       done ;;
   esac
 
@@ -144,11 +144,11 @@ check_segment() {
       for x in ${a[@]+"${a[@]}"}; do
         if [ $skip -eq 1 ]; then skip=0; continue; fi
         case "$x" in
-          --no-verify) block "git commit --no-verify umgeht Hooks (Kern §Nie)." ;;
+          --no-verify) block "git commit --no-verify bypasses hooks (core, \"Never\")." ;;
           -m|-F|-C|-c|--message|--file|--reuse-message|--reedit-message|--author|--date|--fixup|--squash|--trailer|--template|-t) skip=1 ;;
           --*) ;;
           -*)
-            case "$x" in -u*) ;; -*n*) block "git commit -n umgeht Hooks (Kern §Nie)." ;; esac
+            case "$x" in -u*) ;; -*n*) block "git commit -n bypasses hooks (core, \"Never\")." ;; esac
             case "$x" in *[mFCct]) skip=1 ;; esac ;;
         esac
       done ;;

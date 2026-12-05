@@ -88,7 +88,7 @@ durch. Bei jeder Änderung am Kern werden beide Teile nachgeführt.
 | (h) Fortsetzung in neuer Session | Nutzer sagt „fortsetzen“ → 1: auf den Branch der Aufgabe wechseln (unklar → fragen), dort `PLAN.md`, Notiz, `git log`. 3: Notiz gilt. Ohne Notiz: neu mit Start = HEAD, Ausgangslage leer (Fall 2). | nach §End states |
 | (i) kein `check` | 5 committet; Stop-Hook Exit 0. | *unverified* |
 | (j) gitleaks fehlt | `pre-commit` blockiert jeden Commit → nicht ausgeführt, „Open items“. Nächste Session mit Fortsetzen: Notiz gilt, Ausgangslage unverändert; ohne Notiz leer. Nur eigene Dateien werden committet. | nach §End states, unversionierte Änderungen unter „Open items“ |
-| (k) Nutzer gibt Plan in nächster Nachricht frei | Freigabe = Fortsetzen → 1 liest `PLAN.md` und Notiz; 4 vermerkt `Freigegeben`, committet → 5. Spätere Sessions sehen `Approved:` und warten nicht erneut. | nach §End states |
+| (k) Nutzer gibt Plan in nächster Nachricht frei | Freigabe = Fortsetzen → 1 liest `PLAN.md` und Notiz; 4 vermerkt `Approved: <date>`, committet → 5. Spätere Sessions sehen `Approved:` und warten nicht erneut. | nach §End states |
 | (l) Review-Befund, den der Agent nicht teilt | Schritt 6: begründet unter „Open items“. | *done* (wenn alles besteht) |
 | (m) Nutzer nennt bestehenden Branch mit eigenen, uncommitteten Änderungen | 3: Branch des Nutzers; nicht fortsetzen, aber `git status` schmutzig → Fall 2, Ausgangslage leer → *passes* nur Exit 0; vorbestehende Fehler → Schritt 5 Zeile 2. | *not done* mit Fehlern unter „Open items“, oder *done* bei Exit 0 |
 | (n) `check` überschreitet `check_timeout_s` | *did not run* → Schritt 5 committet; Stop-Hook blockiert einmal → Prüfergebnis „nicht gelaufen“. | *unverified* (letzte Ausführung) |

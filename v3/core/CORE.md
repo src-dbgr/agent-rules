@@ -33,8 +33,8 @@ lives in the project `AGENTS.md`. Both may add to the workflow but never loosen 
    - task and repository contradict each other on a point that changes the result,
    - the task has no checkable result, or
    - the user explicitly wants to be interviewed (skill `clarify`).
-   At most three questions per run, one with skill `clarify`; the run then ends *waiting for
-   answer*. Otherwise make a reversible assumption: "Assumption: X; refuted if Y."
+   At most three questions per run (within skill `clarify`: one per run); the run then ends
+   *waiting for answer*. Otherwise make a reversible assumption: "Assumption: X; refuted if Y."
 2. **Classify** — the first matching line applies:
    - security, database schema, migrations, stored user data, concurrency, a new architectural
      boundary, or the change is hard to reverse → *risky*.
@@ -72,8 +72,8 @@ lives in the project `AGENTS.md`. Both may add to the workflow but never loosen 
    it with a reason under "Open items".
 7. **Deliver.** Push the working branch and open a pull request only if the task or `deliver`
    requires it (skill `deliver`).
-8. **Finish** with exactly one end state and a report: changes, commands run with exit codes,
-   assumptions, "Open items" (including every blocked action).
+8. **Finish** with exactly one end state, written verbatim as `End state: <name>`, and a report:
+   changes, commands run with exit codes, assumptions, "Open items" (incl. every blocked action).
 
 ## End states
 
@@ -135,11 +135,11 @@ for one (skill `team`).
 
 **If you are a sub-agent or teammate** (your assignment says so): do only your assignment. If you
 are to change files, step 5 applies without committing; run only the check command from your
-assignment, and "passes" means exit 0 for you. Instead of step 8 return with findings: *done*;
-*not done* (after three attempts, on errors outside your assignment, or with an open question);
-*unverified* (change assignment, but the check command did not run or there is none). Everything
-else, including questions to the user, is the main agent's job. "Never" applies to you too;
-nothing from "Only when ordered"; no further sub-agents.
+assignment, and "passes" means exit 0 for you. Instead of step 8 return one result: *done*; *not
+done* (after three attempts, on errors outside your assignment, or with an open question);
+*unverified* (you were assigned to change files, but the check command did not run or there is
+none). Everything else, including questions to the user, is the main agent's job. "Never" applies
+to you too; nothing from "Only when ordered"; no further sub-agents.
 
 ## Project knowledge
 

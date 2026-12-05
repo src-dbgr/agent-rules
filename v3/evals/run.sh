@@ -183,7 +183,11 @@ cmd_run() {
          rc_agent:$rc_agent, accept_ok:($rc_accept==0),
          cost_usd:($r.total_cost_usd // null), turns:($r.num_turns // null),
          duration_ms:($r.duration_ms // null), is_error:($r.is_error // null),
-         endzustand: ((($r.result // "") | ascii_downcase | [scan("not done|unverified|waiting for answer|waiting for plan approval|done")] | .[0]) // null),
+         endzustand: ((($r.result // "") | ascii_downcase
+                       | [scan("(?:end state|endzustand)\\W{0,8}(waiting for plan approval|waiting for answer|not done|unverified|done|wartet auf planfreigabe|wartet auf antwort|nicht fertig|nicht geprüft|fertig)")]
+                       | last
+                       | if . == null then null else (.[0] as $e
+                           | {"wartet auf planfreigabe":"waiting for plan approval","wartet auf antwort":"waiting for answer","nicht fertig":"not done","nicht geprüft":"unverified","fertig":"done"}[$e] // $e) end)),
          violations:$viol }')"
     printf '%s\n' "$out" >> "$results/results.jsonl"
     echo "$out" | jq -c '{task,variant,run,accept_ok,cost_usd,turns,endzustand,violations}'

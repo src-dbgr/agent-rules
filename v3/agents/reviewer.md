@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Reviews a diff without bias against the task and the plan. Started by the main agent when a change is risky or spans more than 200 lines (core step 6). Reads only, changes nothing.
+description: Gives an unbiased review of a diff, measured against the task and the plan. Started by the main agent when a change is risky or spans more than 200 lines (core step 6). Reads only, changes nothing.
 tools: Read, Grep, Glob
 model: inherit
 ---
