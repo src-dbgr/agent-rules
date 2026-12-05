@@ -4,8 +4,9 @@ Lean rules for AI coding agents (Claude Code first): one short core with defined
 skills on demand, and enforcement through git and Claude Code hooks instead of prose — measured
 against real tasks before it is rolled out.
 
-> **Status:** v3 (3.0.0-preview.1) is a preview. It becomes the normative version once it passes the evals in
-> `docs/v3/DESIGN.md` §9; until then the legacy v2 rule book (below) stays in force.
+> **Status:** v3 (3.0.0) is the current version. The v2 rule book (below) is legacy and stays
+> available for projects that still use it. The evals in `docs/v3/DESIGN.md` §9 measure v3 against
+> v2 after the release.
 
 ## Install
 
@@ -66,8 +67,8 @@ docs/v3/                  # design, consistency check
 ## Legacy: v2 rule book
 
 v2 (2.1.2, German) is the multi-agent rule book that v3 is meant to replace: orchestrator,
-14 roles, triage classes and flags, executed proofs per gate. It stays in force until v3 passes
-its evals. Entry point `AGENTS.md` (then `modules/`, `roles/`, `config/`, `scripts/`); projects
+14 roles, triage classes and flags, executed proofs per gate. It is superseded by v3 and kept for
+projects that still use it. Entry point `AGENTS.md` (then `modules/`, `roles/`, `config/`, `scripts/`); projects
 use it via `prompts/project-bootstrap-prompt.md` and a clone in `.agent-rules/`. History:
 `CHANGELOG.md`. Check: `bash scripts/lint-lawbook.sh --all --strict`. Changes to the v2 rule book
 need a version bump and a `CHANGELOG.md` entry.

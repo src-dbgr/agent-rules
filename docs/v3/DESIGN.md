@@ -1,6 +1,6 @@
 # agent-rules v3 — draft
 
-> Status: **draft for discussion**, not normative. v2 (currently 2.1.2) stays in force until approval.
+> Status: **released as 3.0.0** (2026-12-05); v3 is the current version, v2 (2.1.2) is legacy.
 > As of: 2026-12-05, revision 4.6.
 >
 > **Division of documents:** What an agent is to do is stated **only** in
@@ -240,8 +240,8 @@ v2.1.277 or newer.
 | 2 (partial) | Evals: runner ✓, 5 validated tasks ✓ (including the incident from §1 with headless measurement: base > 15 s, fix median 464 ms), 28 classification fixtures ✓; open: v2 reference runs (cost tokens, need the Claude Code CLI) | step 1 |
 | 3 ✓ | Core, schema, `reviewer`, skills, `session-start.sh`, `stop-check.sh`, `install.sh` complete — done 2026-12-03, tests 95/95 | step 2 |
 | 3b ✓ | Best-of comparison (§13): skills `clarify`, `diagnose`, `team`; red-then-green; plugin and marketplace; `TaskCompleted` hook; rule budget as a test; skill trigger evals — done 2026-12-05 | step 3 |
-| 4 | Measurement per §9 | step 3 |
-| 5 | Pilot in one project, then the remaining projects | §9 met |
+| 4 | Measurement per §9 — after the 3.0.0 release, as evidence | step 3 |
+| 5 | Pilot in one project, then the remaining projects | release 3.0.0 |
 
 ## 11. Revisions and consistency check
 
@@ -271,6 +271,7 @@ Decided on 2026-12-01:
 4. **TLA+ specification** (decided 2026-12-05)**:** archived with v2 (specs/ stays as part of v2); not ported to v3 — v3 has
    no node graph, its termination follows from end states, the three-attempt rule and bounded hook
    blocks; deterministic hook logic is covered by a decision-matrix test in `v3/tests/run.sh` instead.
+5. **Release before measurement** (2026-12-05): v3 is released as the normative 3.0.0 by owner decision before the paid evals ran. The evals (§9) now serve as evidence; if they show v3 worse than v2, the next release revises v3.
 
 ## 13. Comparison with widely used rule sets (Dec. 2026)
 
