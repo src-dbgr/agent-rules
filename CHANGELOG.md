@@ -30,7 +30,7 @@ Versions-Bump; v3 bekommt bei seiner Freigabe eine eigene Version 3.0.0.
 
 ### Changed
 - `manifest.json`: `v3/**` ist aus dem v2-Prüfumfang ausgenommen.
-- v3 auf Englisch: Kern, Skills (`klaeren` heißt jetzt `clarify`), `reviewer`, Hook- und Installer-Meldungen, Plugin, Eval-Prompts; Agenten antworten in der Sprache des Nutzers. Begriffe: *done*, *not done*, *unverified*, *waiting for answer*, *waiting for plan approval*; Stufen *small*, *normal*, *risky*; `baseline.txt`, `Approved: <date>`. DESIGN, CONSISTENCY und v2 bleiben Deutsch.
+- v3 auf Englisch: Kern, Skills (`klaeren` heißt jetzt `clarify`), `reviewer`, Hook- und Installer-Meldungen, Plugin, Eval-Prompts; Agenten antworten in der Sprache des Nutzers. Begriffe: *done*, *not done*, *unverified*, *waiting for answer*, *waiting for plan approval*; Stufen *small*, *normal*, *risky*; Datei baseline.txt in der Branch-Notiz, Zeile `Approved: <date>`. DESIGN, CONSISTENCY und v2 bleiben Deutsch.
 
 ## [2.1.2] — 2026-09-10
 
