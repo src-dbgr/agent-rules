@@ -39,7 +39,8 @@ case "$mode" in
     command -v jq >/dev/null 2>&1 || exit 0
     [ -f "$core" ] || exit 0
     ctx="$(awk '/^## Nie$/{f=1} /^## Projektwissen$/{f=0} f' "$core")"
-    jq -n --arg c "Regeln dieses Projekts (agent-rules v3, Auszug für Sub-Agenten). Schritt 5 heißt hier:
+    jq -n --arg c "Regeln dieses Projekts (agent-rules v3, Auszug für Sub-Agenten; gilt vor einem älteren
+Kern-Block in AGENTS.md). Schritt 5 heißt hier:
 nach jeder Änderung deinen Prüfbefehl ausführen und bei Rot beheben, höchstens drei Anläufe.
 Schritt 8 heißt: Abschlussbericht — den übernimmt der Hauptagent.
 
@@ -56,13 +57,15 @@ $ctx" '{hookSpecificOutput:{hookEventName:"SubagentStart", additionalContext:$c}
     esac ;;
 esac
 
-# Start-Eintrag für stop-check.sh (nur bei startup)
-[ "$(field source)" = "startup" ] || [ -z "$(field source)" ] || exit 0
+# Start-Eintrag für stop-check.sh: bei startup immer neu; bei anderen Quellen (z. B. clear mit
+# neuer session_id) nur, wenn für diese Session noch keiner existiert.
 sid="$(field session_id | tr -cd 'A-Za-z0-9_.-')"
 [ -n "$sid" ] || exit 0
 git rev-parse --verify -q HEAD >/dev/null 2>&1 || exit 0
 dir="$(ar_state_dir)" || exit 0
 mkdir -p "$dir" || exit 0
+src_now="$(field source)"
+if [ -n "$src_now" ] && [ "$src_now" != "startup" ] && [ -f "$dir/$sid" ]; then exit 0; fi
 head="$(git rev-parse HEAD)"
 hash="$(ar_content_hash "$head")" || exit 0
 printf '%s\n%s\n' "$head" "$hash" > "$dir/$sid" 2>/dev/null || true

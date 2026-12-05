@@ -123,6 +123,12 @@ g allow 'git commit -am "x -n y"'
 g allow 'git commit -m "erklärt --no-verify im Text"'
 g block 'git switch --discard-changes main'
 g allow 'git switch -c agent/neu'
+g allow 'git commit -uno -m x'
+g allow 'git config get core.hooksPath'
+g block 'git config set core.hooksPath x'
+g allow 'printf "%s\\n" "Text: git push --force ist verboten"'
+g allow 'FOO=1 git status'
+g block 'FOO=1 git push -f'
 # Kern §Nur auf Anordnung
 g block 'git push -f origin agent/x'
 g block 'git push --force-with-lease origin agent/x'
@@ -188,7 +194,7 @@ if command -v jq >/dev/null 2>&1; then
   expect 0 "$(stop s1)" "ohne Änderung, check rot"
   echo y >> x.txt
   expect 2 "$(stop s1)" "Änderung, check rot"
-  grep -q 'gescheitert' "$work/stop.err" && ok || bad "stop-check nennt den Grund nicht"
+  grep -q 'mit Exit' "$work/stop.err" && ok || bad "stop-check nennt den Grund nicht"
   expect 0 "$(stop s1 true)" "stop_hook_active"
   rm bad.flag
   expect 0 "$(stop s1)" "Änderung, check grün"
@@ -218,6 +224,12 @@ if command -v jq >/dev/null 2>&1; then
   printf '{ "rules_version": "3.0.0" }\n' > .agent-rules.json
   expect 0 "$(stop s5)" "ohne check"
 
+  # Stop aus einem Unterverzeichnis erkennt Änderungen im ganzen Repo
+  mkdir -p sub && echo k > sub/k.txt && git add sub && git -c core.hooksPath=/dev/null commit -q -m sub
+  printf '{ "rules_version": "3.0.0", "check": "test ! -f bad.flag" }\n' > .agent-rules.json; touch bad.flag
+  start s6; echo q >> x.txt
+  expect 2 "$(cd sub && printf '{"session_id":"s6","stop_hook_active":false}' | bash "$H/stop-check.sh" 2>/dev/null; echo $?)" "Stop aus Unterverzeichnis, Änderung außerhalb"
+  git checkout -q x.txt; rm -f bad.flag
   # TaskCompleted: nur im Agent-Team (teammate_name), nur bei geändertem Baum, Zähler je Session+Aufgabe
   printf '{ "rules_version": "3.0.0", "check": "test ! -f bad.flag" }\n' > .agent-rules.json
   git checkout -q x.txt; git add .agent-rules.json && git -c core.hooksPath=/dev/null commit -q -m cfg2
@@ -247,7 +259,10 @@ if command -v jq >/dev/null 2>&1; then
   { echo '<!-- agent-rules:core:begin -->'; cat "$here/core/CORE.md"; echo '<!-- agent-rules:core:end -->'; } > AGENTS.md
   [ -z "$(inj i2 startup)" ] && ok || bad "Kern wird trotz aktueller Fassung in AGENTS.md eingespielt"
   [ -f "$(git rev-parse --absolute-git-dir)/agent-rules/session/i2" ] && ok || bad "startup schreibt keinen Start-Eintrag"
-  [ ! -f "$(git rev-parse --absolute-git-dir)/agent-rules/session/i1" ] && ok || bad "compact schreibt einen Start-Eintrag"
+  [ -f "$(git rev-parse --absolute-git-dir)/agent-rules/session/i1" ] && ok || bad "compact/clear ohne Eintrag legt keinen Start-Eintrag an"
+  printf 'X\nY\n' > "$(git rev-parse --absolute-git-dir)/agent-rules/session/i1"
+  inj i1 compact >/dev/null
+  [ "$(head -1 "$(git rev-parse --absolute-git-dir)/agent-rules/session/i1")" = "X" ] && ok || bad "compact überschreibt einen vorhandenen Start-Eintrag"
   printf '# Projekt\n' > CLAUDE.md
   inj i4 startup | grep -q '## Endzustände' && ok || bad "Kern fehlt, obwohl CLAUDE.md AGENTS.md nicht einbindet"
   rm CLAUDE.md
@@ -255,6 +270,7 @@ if command -v jq >/dev/null 2>&1; then
   inj i5 startup | grep -q '## Endzustände' && ok || bad "veraltete Fassung in AGENTS.md unterdrückt den Kern"
   sub="$(printf '{"session_id":"s","agent_type":"Explore"}' | bash "$H/session-start.sh" --inject-subagent)"
   printf '%s' "$sub" | jq -e '.hookSpecificOutput.hookEventName == "SubagentStart" and (.hookSpecificOutput.additionalContext | test("## Nie") and test("## Sub-Agenten"))' >/dev/null && ok || bad "SubagentStart liefert keinen gültigen Kontext"
+  printf '%s' "$sub" | jq -e '.hookSpecificOutput.additionalContext | test("älteren")' >/dev/null && ok || bad "Sub-Agenten-Auszug ohne Vorrangsatz"
   # Plugin-Stop-Hook tritt zurück, wenn dieselben Hooks per install.sh installiert UND registriert sind
   printf '{"session_id":"p","source":"startup"}' | bash "$H/session-start.sh"; echo w >> x.txt; touch bad.flag
   mkdir -p .claude/hooks && touch .claude/hooks/agent-rules-stop-check.sh

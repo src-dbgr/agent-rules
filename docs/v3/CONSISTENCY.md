@@ -67,6 +67,12 @@ durch. Bei jeder Änderung am Kern werden beide Teile nachgeführt.
 | 57 | `reviewer` ohne Prüfbefehl ↔ Rückgabe *nicht geprüft* | *nicht geprüft* gilt nur für Änderungsaufträge; der Reviewer gibt *fertig* oder *nicht fertig* zurück. |
 | 58 | Skills `diagnose`/`testing` ↔ `.agent-rules.json` und Tests | Invarianten und Testlöschungen nur vorschlagen bzw. auf Anordnung (Kern §Nur auf Anordnung). |
 | 59 | Test zuerst ↔ nicht testbares Verhalten | Kern Schritt 5 gilt für testbares Verhalten; sonst nennt der Bericht die Ersatzprüfung (Skill `testing`). |
+| 60 | Stop-Hook-Meldung ↔ *besteht* gegen die Ausgangslage | Der Hook meldet neutral („mit Exit n beendet“) und verweist auf Kern §Begriffe; der Agent bewertet, ob `check` besteht. |
+| 61 | Inhalts-Hash ↔ Arbeitsverzeichnis | Hash und Statusprüfung laufen immer vom Repo-Wurzelverzeichnis aus (`git -C <root>`). |
+| 62 | `guard-git.sh` ↔ Text in Heredocs und Nachrichten | Geprüft wird nur `git` an Befehlsposition; Zeilen, die selbst mit `git …` beginnen, bleiben eine bekannte Fehlalarmquelle (DESIGN §5.3). |
+| 63 | Sub-Agent im Plugin ↔ veralteter Kern-Block in `AGENTS.md` | Der Sub-Agenten-Auszug trägt denselben Vorrangsatz wie der Hauptagent. |
+| 64 | Skill `klaeren` bei *klein*/*normal* | Ergebnis steht vor der Scheibenliste aus Schritt 4 und im Bericht; `PLAN.md` nur bei *riskant*. |
+| 65 | `/clear` mit neuer Session-ID ↔ Stop-Check | `session-start.sh` legt einen Start-Eintrag an, wenn für die Session noch keiner existiert. |
 
 ## B. Szenarien
 

@@ -37,5 +37,6 @@ steht oder ein Befehl zeigt, fragst du nicht. Halte das Gelesene fest; es fließ
 
 ## Ergebnis
 
-Ein Abschnitt „Geklärt“ oben in `PLAN.md` (Skill `plan-and-slice`): Ziel, Abnahme mit Befehl,
-Grenzen, Entscheidungen des Nutzers, Annahmen. Erst danach folgen die Scheiben.
+Ziel, Abnahme mit Befehl, Grenzen, Entscheidungen des Nutzers, Annahmen — bei *riskant* als
+Abschnitt „Geklärt“ oben in `PLAN.md` (Skill `plan-and-slice`), sonst vor der Scheibenliste aus
+Kern Schritt 4 und im Bericht. Erst danach folgen die Scheiben.

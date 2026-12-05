@@ -43,7 +43,7 @@ if [ "$event" = "TaskCompleted" ]; then
   [ -n "$tid" ] || exit 0
   key="${sid:-none}-$tid"
   # Nur wenn der gemeinsame Arbeitsbaum geändert ist (Teammates committen nicht).
-  [ -n "$(git status --porcelain -- . ':(exclude)PLAN.md' ':(exclude)PROGRESS.md' ':(exclude)tmp')" ] || exit 0
+  [ -n "$(git -C "$(git rev-parse --show-toplevel)" status --porcelain -- . ':(exclude)PLAN.md' ':(exclude)PROGRESS.md' ':(exclude)tmp')" ] || exit 0
   n="$(cat "$dir/task-$key" 2>/dev/null || echo 0)"
   if [ "$n" -ge 2 ]; then log "Aufgabe $key nach zwei Blocks durchgelassen"; exit 0; fi
   out="$dir/check-output-task-$key.txt"
@@ -77,7 +77,7 @@ if [ "$event" = "TaskCompleted" ]; then echo $(( n + 1 )) > "$dir/task-$key"; fi
 case $rc in
   142) reason="nicht gelaufen: Zeitüberschreitung nach ${timeout_s} s" ;;
   126|127) reason="nicht gelaufen: Befehl oder Werkzeug fehlt (Exit $rc)" ;;
-  *) reason="gescheitert (Exit $rc)" ;;
+  *) reason="mit Exit $rc beendet" ;;
 esac
 {
   if [ "$event" = "TaskCompleted" ]; then
@@ -88,6 +88,6 @@ esac
   printf 'Befehl: %s\n' "$check"
   printf -- '--- letzte Zeilen der Ausgabe ---\n'
   tail -n 40 "$out"
-  printf -- '---\nWeiter nach Kern §Hooks und Berechtigungen: Hast du in diesem Lauf Dateien geändert, ist das ein Prüfergebnis (beheben, oder als nicht fertig / nicht geprüft berichten); sonst nur melden und erneut abschließen.\n'
+  printf -- '---\nWeiter nach Kern §Hooks und Berechtigungen: Hast du in diesem Lauf Dateien geändert, ist das ein Prüfergebnis — bewerte es nach Kern §Begriffe (*besteht* gegen die Ausgangslage), dann Schritt 5 und §Endzustände; sonst nur melden und erneut abschließen.\n'
 } >&2
 exit 2

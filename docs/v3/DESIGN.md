@@ -144,12 +144,13 @@ zählen auch Commits als Änderung; Plan- und Fortschrittsdateien nie.
 
 `TaskCompleted` (Agent Teams) nutzt dasselbe Skript: nur mit `teammate_name` (normale Aufgabenlisten bleiben unberührt; fehlt das Feld auch im Team, prüft der Hook nicht), nur bei geändertem Arbeitsbaum, höchstens zwei Blocks je Session und Aufgabe, Zähler fällt bei Grün weg.
 
-Wie der Agent auf den Block reagiert, regelt Kern §Hooks und Berechtigungen; beim nächsten Stopp greift
-`stop_hook_active`. Der Hook vergleicht nicht mit der Ausgangslage — ob ein roter `check`
-„besteht“ (Kern §Begriffe), beurteilt der Agent. Langsame oder flakige Prüfungen gehören
-nicht in `check`, sondern in `invariants`. Claude Code beendet
-blockierte Stopps nach acht Fortsetzungen in Folge ohnehin; der Hook feuert nicht, wenn der
-Nutzer abbricht.
+Wie der Agent auf den Block reagiert, regelt Kern §Hooks und Berechtigungen; beim nächsten Stopp
+greift `stop_hook_active`. Der Hook vergleicht nicht mit der Ausgangslage und meldet deshalb neutral
+„mit Exit n beendet“ — ob `check` „besteht“ (Kern §Begriffe), beurteilt der Agent. Der Start-Eintrag
+entsteht bei `startup` und, falls für die Session noch keiner existiert, bei jeder anderen Quelle
+(z. B. `clear` mit neuer Session-ID). Langsame oder flakige Prüfungen gehören nicht in `check`,
+sondern in `invariants`. Claude Code beendet blockierte Stopps nach acht Fortsetzungen in Folge
+ohnehin; der Hook feuert nicht, wenn der Nutzer abbricht.
 
 ### 5.3 `pre-push` und `guard-git.sh`
 
@@ -160,10 +161,10 @@ ist also frei) und Ziel in `protected_branches`.
 Kern §Nie und die in §5.1 genannten lokalen Befehle. Gezieltes Zurücksetzen einzelner Dateien
 (`git restore <pfad>`, `git checkout -- <pfad>`) lässt er durch.
 
-Bekannte Lücken von `guard-git.sh` (in `v3/tests/run.sh` dokumentiert): git-Aliase und Skripte,
-die git aufrufen, werden nicht erkannt; Commit-Nachrichten, die `--no-verify` als Text enthalten,
-werden fälschlich blockiert. Force-Push und Push auf geschützte Branches fängt `pre-push` trotzdem
-ab, solange niemand `--no-verify` verwendet.
+Bekannte Lücken von `guard-git.sh` (in `v3/tests/run.sh` dokumentiert): Geprüft wird nur `git` an
+Befehlsposition; git-Aliase, Skripte, `sh -c "…"` und `eval` werden nicht erkannt, eine Heredoc-Zeile,
+die selbst mit `git …` beginnt, dagegen schon. Force-Push und Push auf geschützte Branches fängt
+`pre-push` trotzdem ab, solange niemand `--no-verify` verwendet.
 
 Es gibt **keine** Freigabedatei. Den Umgang mit jeder blockierten Aktion regelt Kern §Hooks und
 Berechtigungen.

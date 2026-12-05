@@ -17,14 +17,15 @@ ar_sha256() {
 # Inhalts-Hash des Arbeitsbaums gegenüber <basis-commit>, ohne PLAN.md, PROGRESS.md und tmp/.
 # Erfasst committete, gestagte und ungestagte Änderungen sowie unversionierte Dateien.
 ar_content_hash() {
-  local base="$1" f
+  local base="$1" f root
+  root="$(git rev-parse --show-toplevel)" || return 1
   {
-    git diff --binary "$base" -- . ':(exclude)PLAN.md' ':(exclude)PROGRESS.md' ':(exclude)tmp'
-    git ls-files --others --exclude-standard -z -- . \
+    git -C "$root" diff --binary "$base" -- . ':(exclude)PLAN.md' ':(exclude)PROGRESS.md' ':(exclude)tmp'
+    git -C "$root" ls-files --others --exclude-standard -z -- . \
         ':(exclude)PLAN.md' ':(exclude)PROGRESS.md' ':(exclude)tmp' |
       while IFS= read -r -d '' f; do
         printf 'U %s\n' "$f"
-        [ -f "$f" ] && cat "$f"
+        [ -f "$root/$f" ] && cat "$root/$f"
       done
   } | ar_sha256
 }

@@ -20,7 +20,7 @@ description: Arbeitsbranch pushen und Pull Request anlegen, mit Rollback-Notiz. 
 2. Pull Request nur, wenn verlangt: zuerst `tmp/pr.md` nach der Vorlage unten schreiben, dann
    `gh pr create --base <basis> --head <arbeitsbranch> --title "<titel>" --body-file tmp/pr.md`
    (`<basis>`: der Branch, von dem der Arbeitsbranch abzweigt, meist `main`).
-4. Im Bericht: Branch, PR-Link, Endzustand. Nicht mergen, kein Auto-Merge setzen.
+3. Im Bericht: Branch, PR-Link, Endzustand. Nicht mergen, kein Auto-Merge setzen.
 
 ## Vorlage `tmp/pr.md`
 

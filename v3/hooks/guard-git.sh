@@ -87,9 +87,15 @@ check_segment() {
     for w in $seg; do t+=("$(printf '%s' "$w" | tr -d "\"'")"); done
   fi
   local n=${#t[@]} i=0
-  # bis zum Token "git" vorspulen
-  while [ $i -lt $n ] && [ "${t[$i]##*/}" != "git" ]; do i=$((i+1)); done
-  [ $i -ge $n ] && return 0
+  # git muss an Befehlsposition stehen (davor nur VAR=wert, sudo, command, exec, env, time, nice);
+  # so werden Textzeilen (z. B. aus Heredocs oder Commit-Nachrichten) nicht als Befehle gelesen
+  while [ $i -lt $n ]; do
+    case "${t[$i]}" in
+      *=*|sudo|command|exec|env|time|nice) i=$((i+1)) ;;
+      *) break ;;
+    esac
+  done
+  [ $i -lt $n ] && [ "${t[$i]##*/}" = "git" ] || return 0
   i=$((i+1))
   # globale Optionen überspringen
   while [ $i -lt $n ]; do
@@ -122,8 +128,8 @@ check_segment() {
       for x in ${a[@]+"${a[@]}"}; do
         case "$x" in
           [cC][oO][rR][eE].[hH][oO][oO][kK][sS][pP][aA][tT][hH]*) hp=1; nonopt=$((nonopt+1)) ;;
-          --get|--get-all|--get-regexp|--list|-l) ro=1 ;;
-          --unset|--unset-all|--add|--replace-all|--edit|-e) wr=1 ;;
+          --get|--get-all|--get-regexp|--list|-l|get|list) ro=1 ;;
+          --unset|--unset-all|--add|--replace-all|--edit|-e|set|unset|edit) wr=1 ;;
           --*|-*) ;;
           *) nonopt=$((nonopt+1)) ;;
         esac
@@ -142,7 +148,7 @@ check_segment() {
           -m|-F|-C|-c|--message|--file|--reuse-message|--reedit-message|--author|--date|--fixup|--squash|--trailer|--template|-t) skip=1 ;;
           --*) ;;
           -*)
-            case "$x" in -*n*) block "git commit -n umgeht Hooks (Kern §Nie)." ;; esac
+            case "$x" in -u*) ;; -*n*) block "git commit -n umgeht Hooks (Kern §Nie)." ;; esac
             case "$x" in *[mFCct]) skip=1 ;; esac ;;
         esac
       done ;;
