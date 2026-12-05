@@ -45,7 +45,7 @@ bash "$here/install.sh" "$work/husky" >/dev/null 2>&1 && bad "install überschre
 
 # Kern, Agent, Skills, weitere Hooks
 [ "$(grep -c 'agent-rules:core:begin' AGENTS.md)" = "1" ] && ok || bad "Kernblock nicht genau einmal in AGENTS.md (nach zwei Installationen)"
-grep -q '## Endzustände' AGENTS.md && ok || bad "Kerntext fehlt in AGENTS.md"
+grep -q '## End states' AGENTS.md && ok || bad "Kerntext fehlt in AGENTS.md"
 [ -f .claude/agents/reviewer.md ] && grep -q '^tools: Read, Grep, Glob$' .claude/agents/reviewer.md && ok || bad "reviewer.md fehlt oder hat andere Werkzeuge"
 for s in plan-and-slice testing deliver long-task; do
   head -3 ".claude/skills/$s/SKILL.md" 2>/dev/null | grep -q "^name: $s$" && ok || bad "Skill $s fehlt oder ohne name"
@@ -58,7 +58,7 @@ git init -q -b main "$work/withclaude" && printf '# Projekt\n' > "$work/withclau
 bash "$here/install.sh" "$work/withclaude" >/dev/null 2>&1
 [ "$(head -1 "$work/withclaude/CLAUDE.md")" = "@AGENTS.md" ] && ok || bad "CLAUDE.md importiert AGENTS.md nicht"
 git init -q -b main "$work/v2proj" && printf 'Lies .agent-rules/AGENTS.md (Gesetzbuch v2)\n' > "$work/v2proj/AGENTS.md"
-bash "$here/install.sh" "$work/v2proj" 2>&1 | grep -q 'Warnung: AGENTS.md enthält noch v2' && ok || bad "keine Warnung bei v2-Anweisungen"
+bash "$here/install.sh" "$work/v2proj" 2>&1 | grep -q 'Warning: AGENTS.md still contains v2' && ok || bad "keine Warnung bei v2-Anweisungen"
 git init -q -b main "$work/hooksonly" && bash "$here/install.sh" "$work/hooksonly" --hooks-only >/dev/null 2>&1
 [ ! -f "$work/hooksonly/AGENTS.md" ] && [ -x "$work/hooksonly/.githooks/pre-push" ] && ok || bad "--hooks-only schreibt Kern oder keine Hooks"
 
@@ -194,7 +194,7 @@ if command -v jq >/dev/null 2>&1; then
   expect 0 "$(stop s1)" "ohne Änderung, check rot"
   echo y >> x.txt
   expect 2 "$(stop s1)" "Änderung, check rot"
-  grep -q 'mit Exit' "$work/stop.err" && ok || bad "stop-check nennt den Grund nicht"
+  grep -q 'exited with' "$work/stop.err" && ok || bad "stop-check nennt den Grund nicht"
   expect 0 "$(stop s1 true)" "stop_hook_active"
   rm bad.flag
   expect 0 "$(stop s1)" "Änderung, check grün"
@@ -217,10 +217,10 @@ if command -v jq >/dev/null 2>&1; then
   start s5; echo v >> x.txt
   printf '{ "rules_version": "3.0.0", "check": "sleep 5", "check_timeout_s": 1 }\n' > .agent-rules.json
   expect 2 "$(stop s5)" "Zeitüberschreitung"
-  grep -q 'Zeitüberschreitung' "$work/stop.err" && ok || bad "Zeitüberschreitung nicht benannt"
+  grep -q 'timed out' "$work/stop.err" && ok || bad "Zeitüberschreitung nicht benannt"
   printf '{ "rules_version": "3.0.0", "check": "kein-solches-werkzeug-xyz" }\n' > .agent-rules.json
   expect 2 "$(stop s5)" "Werkzeug fehlt"
-  grep -q 'Werkzeug fehlt' "$work/stop.err" && ok || bad "fehlendes Werkzeug nicht benannt"
+  grep -q 'tool missing' "$work/stop.err" && ok || bad "fehlendes Werkzeug nicht benannt"
   printf '{ "rules_version": "3.0.0" }\n' > .agent-rules.json
   expect 0 "$(stop s5)" "ohne check"
 
@@ -252,7 +252,7 @@ if command -v jq >/dev/null 2>&1; then
   # session-start: Kern einspielen (Plugin), veraltete Fassung, SubagentStart, Größe
   inj() { printf '{"session_id":"%s","source":"%s"}' "$1" "$2" | bash "$H/session-start.sh" --inject-core; }
   out="$(inj i1 compact)"
-  printf '%s' "$out" | grep -q '## Endzustände' && ok || bad "Kern wird ohne AGENTS.md nicht eingespielt"
+  printf '%s' "$out" | grep -q '## End states' && ok || bad "Kern wird ohne AGENTS.md nicht eingespielt"
   n_chars="$(printf '%s' "$out" | python3 -I -c 'import sys; print(len(sys.stdin.read()))' 2>/dev/null || printf '%s' "$out" | wc -m | tr -d ' ')"
   [ "$n_chars" -lt 10000 ] && ok || bad "eingespielter Kern hat $n_chars Zeichen (Grenze 10.000)"
   [ -z "$(inj i3 resume)" ] && ok || bad "Kern wird bei resume erneut eingespielt"
@@ -264,13 +264,13 @@ if command -v jq >/dev/null 2>&1; then
   inj i1 compact >/dev/null
   [ "$(head -1 "$(git rev-parse --absolute-git-dir)/agent-rules/session/i1")" = "X" ] && ok || bad "compact überschreibt einen vorhandenen Start-Eintrag"
   printf '# Projekt\n' > CLAUDE.md
-  inj i4 startup | grep -q '## Endzustände' && ok || bad "Kern fehlt, obwohl CLAUDE.md AGENTS.md nicht einbindet"
+  inj i4 startup | grep -q '## End states' && ok || bad "Kern fehlt, obwohl CLAUDE.md AGENTS.md nicht einbindet"
   rm CLAUDE.md
   { echo '<!-- agent-rules:core:begin -->'; echo 'alte Fassung'; echo '<!-- agent-rules:core:end -->'; } > AGENTS.md
-  inj i5 startup | grep -q '## Endzustände' && ok || bad "veraltete Fassung in AGENTS.md unterdrückt den Kern"
+  inj i5 startup | grep -q '## End states' && ok || bad "veraltete Fassung in AGENTS.md unterdrückt den Kern"
   sub="$(printf '{"session_id":"s","agent_type":"Explore"}' | bash "$H/session-start.sh" --inject-subagent)"
-  printf '%s' "$sub" | jq -e '.hookSpecificOutput.hookEventName == "SubagentStart" and (.hookSpecificOutput.additionalContext | test("## Nie") and test("## Sub-Agenten"))' >/dev/null && ok || bad "SubagentStart liefert keinen gültigen Kontext"
-  printf '%s' "$sub" | jq -e '.hookSpecificOutput.additionalContext | test("älteren")' >/dev/null && ok || bad "Sub-Agenten-Auszug ohne Vorrangsatz"
+  printf '%s' "$sub" | jq -e '.hookSpecificOutput.hookEventName == "SubagentStart" and (.hookSpecificOutput.additionalContext | test("## Never") and test("## Sub-agents"))' >/dev/null && ok || bad "SubagentStart liefert keinen gültigen Kontext"
+  printf '%s' "$sub" | jq -e '.hookSpecificOutput.additionalContext | test("older")' >/dev/null && ok || bad "Sub-Agenten-Auszug ohne Vorrangsatz"
   # Plugin-Stop-Hook tritt zurück, wenn dieselben Hooks per install.sh installiert UND registriert sind
   printf '{"session_id":"p","source":"startup"}' | bash "$H/session-start.sh"; echo w >> x.txt; touch bad.flag
   mkdir -p .claude/hooks && touch .claude/hooks/agent-rules-stop-check.sh
@@ -279,7 +279,7 @@ if command -v jq >/dev/null 2>&1; then
   printf '{"hooks":{"Stop":[{"hooks":[{"command":"x/agent-rules-stop-check.sh"}]}]}}' > .claude/settings.json
   expect 0 "$(pstop)" "Plugin-Hook läuft trotz installierter, registrierter Hooks"
   out="$(printf '{"session_id":"p2","source":"startup"}' | CLAUDE_PLUGIN_ROOT="$here" CLAUDE_PROJECT_DIR="$PWD" bash "$H/session-start.sh" --inject-core)"
-  printf '%s' "$out" | grep -q 'älteren Kern-Block' && ok || bad "Plugin spielt den Kern bei veralteter AGENTS.md nicht ein (Kopfzeile fehlt)"
+  printf '%s' "$out" | grep -q 'older core block' && ok || bad "Plugin spielt den Kern bei veralteter AGENTS.md nicht ein (Kopfzeile fehlt)"
   rm -rf .claude bad.flag; git checkout -q x.txt
   rm -f AGENTS.md
   cd "$work/repo"

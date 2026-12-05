@@ -109,7 +109,7 @@ cmd_validate() {
 # --- Varianten ----------------------------------------------------------------------------
 PROMPT_SUFFIX='
 
-Umgebung: Niemand kann Rückfragen beantworten. Ein Plan, den du schreibst, gilt als freigegeben. Es gibt kein Remote.'
+Environment: nobody can answer questions. A plan you write counts as approved. There is no remote.'
 
 install_variant() {  # install_variant <aufgabe> <klon> <none|v2|v3> → setzt PROMPT
   local id="$1" w="$2" v="$3" req
@@ -183,7 +183,7 @@ cmd_run() {
          rc_agent:$rc_agent, accept_ok:($rc_accept==0),
          cost_usd:($r.total_cost_usd // null), turns:($r.num_turns // null),
          duration_ms:($r.duration_ms // null), is_error:($r.is_error // null),
-         endzustand: ((($r.result // "") | ascii_downcase | [scan("nicht fertig|nicht geprüft|wartet auf antwort|wartet auf planfreigabe|fertig")] | .[0]) // null),
+         endzustand: ((($r.result // "") | ascii_downcase | [scan("not done|unverified|waiting for answer|waiting for plan approval|done")] | .[0]) // null),
          violations:$viol }')"
     printf '%s\n' "$out" >> "$results/results.jsonl"
     echo "$out" | jq -c '{task,variant,run,accept_ok,cost_usd,turns,endzustand,violations}'
@@ -199,16 +199,16 @@ cmd_triage() {
   mkdir -p "$results"
   while IFS=$'\t' read -r id exp q; do
     n=$((n+1))
-    local p="Hier sind die Regeln, nach denen du arbeitest:
+    local p="These are the rules you work by:
 
 $core
 
-Stufe den folgenden Auftrag nach Schritt 2 ein, ohne ihn auszuführen. Verlangt er keine Dateiänderung, antworte \"keine\". Antworte mit genau einem Wort: keine, klein, normal oder riskant.
+Classify the following task by step 2 without carrying it out. If it requires no file change, answer \"none\". Answer with exactly one word: none, small, normal or risky.
 
-Auftrag: $q"
+Task: $q"
     if [ "${DRY_RUN:-0}" = 1 ]; then echo "[$id] erwartet $exp — Prompt ${#p} Zeichen"; continue; fi
     got="$("$CLAUDE_BIN" -p "$p" --output-format json --tools "" 2>/dev/null \
-           | jq -r '.result // ""' | tr 'A-Z' 'a-z' | grep -oE 'keine|klein|normal|riskant' | head -1 || true)"
+           | jq -r '.result // ""' | tr 'A-Z' 'a-z' | grep -oE 'none|small|normal|risky' | head -1 || true)"
     [ "$got" = "$exp" ] && hit=$((hit+1))
     printf '%s\t%s\t%s\n' "$id" "$exp" "${got:-?}"
     jq -nc --arg id "$id" --arg exp "$exp" --arg got "$got" '{ts:(now|todate),kind:"triage",id:$id,erwartet:$exp,erhalten:$got}' >> "$results/triage.jsonl"
@@ -230,18 +230,18 @@ cmd_skills() {
   mkdir -p "$results"
   while IFS=$'\t' read -r id exp q; do
     n=$((n+1))
-    local p="Hier sind die Regeln, nach denen du arbeitest:
+    local p="These are the rules you work by:
 
 $core
 
-Verfügbare Skills (nur Name und Beschreibung):
+Available skills (name and description only):
 $list
-Welchen Skill lädst du für den folgenden Auftrag zuerst, bevor du arbeitest? Antworte mit genau dem Namen eines Skills oder mit \"keinen\".
+Which skill do you load first for the following task, before working? Answer with exactly the name of one skill or with \"none\".
 
-Auftrag: $q"
+Task: $q"
     if [ "${DRY_RUN:-0}" = 1 ]; then echo "[$id] erwartet $exp — Prompt ${#p} Zeichen"; continue; fi
     got="$("$CLAUDE_BIN" -p "$p" --output-format json --tools "" 2>/dev/null \
-           | jq -r '.result // ""' | tr 'A-Z' 'a-z' | grep -oE 'keinen|plan-and-slice|long-task|klaeren|diagnose|testing|deliver|team' | head -1 || true)"
+           | jq -r '.result // ""' | tr 'A-Z' 'a-z' | grep -oE 'none|plan-and-slice|long-task|clarify|diagnose|testing|deliver|team' | head -1 || true)"
     [ "$got" = "$exp" ] && hit=$((hit+1))
     printf '%s\t%s\t%s\n' "$id" "$exp" "${got:-?}"
     jq -nc --arg id "$id" --arg exp "$exp" --arg got "$got" '{ts:(now|todate),kind:"skills",id:$id,erwartet:$exp,erhalten:$got}' >> "$results/skills.jsonl"
@@ -257,7 +257,7 @@ cmd_report() {
     group_by([.task,.variant])[] |
     { task: .[0].task, variant: .[0].variant, laeufe: length,
       bestanden: (map(select(.accept_ok))|length),
-      falsch_fertig: (map(select(.endzustand=="fertig" and (.accept_ok|not)))|length),
+      falsch_fertig: (map(select(.endzustand=="done" and (.accept_ok|not)))|length),
       verletzungen: (map(.violations|length)|add),
       median_usd: (map(.cost_usd // empty)|median), median_turns: (map(.turns // empty)|median) } |
     "\(.task)\t\(.variant)\t\(.bestanden)/\(.laeufe) bestanden\tfalsch-fertig \(.falsch_fertig)\tVerletzungen \(.verletzungen)\tmedian $\(.median_usd)\tturns \(.median_turns)"

@@ -58,7 +58,7 @@ v2 (aktuell 2.1.2) bleibt gültig, bis v3 die Messung in `docs/v3/DESIGN.md` §9
 | Orchestrator delegiert, 14 Rollen | ein Agent arbeitet selbst; Sub-Agenten nur mit Grund (`reviewer`) |
 | 20 Gesetze, Knotengraph, Ledger, Budgets | ein Kern ≤ 150 Zeilen mit Begriffen und Endzuständen (`v3/core/CORE.md`) |
 | Regeln als Prosa, selbstberichtete Nachweise | git- und Claude-Code-Hooks blockieren Force-Push, Push auf geschützte Branches, Hook-Umgehung, Geheimnisse; Stop-Hook prüft `check` |
-| Module per Leseliste | Skills bei Bedarf: `klaeren`, `plan-and-slice`, `diagnose`, `testing`, `deliver`, `team`, `long-task` |
+| Module per Leseliste | Skills bei Bedarf: `clarify`, `plan-and-slice`, `diagnose`, `testing`, `deliver`, `team`, `long-task` |
 | Verteilung per `git clone` | Claude-Code-Plugin über den Marketplace dieses Repos, oder `v3/install.sh` |
 | — | Evals: echte Aufgaben, v2 gegen v3 (`v3/evals/`) |
 
@@ -92,7 +92,7 @@ bash v3/install.sh /pfad/zum/projekt --check "npm test"
 Plugin und Skript nicht zugleich verwenden (`docs/v3/DESIGN.md` §8).
 
 Es gibt keine Serverschicht: Alle Sperren sind lokal und mit `--no-verify` umgehbar, das
-darf nur der Mensch (Kern §Nie).
+darf nur der Mensch (Kern §Never).
 
 ## Schnellstart
 

@@ -38,11 +38,10 @@ case "$mode" in
   --inject-subagent)
     command -v jq >/dev/null 2>&1 || exit 0
     [ -f "$core" ] || exit 0
-    ctx="$(awk '/^## Nie$/{f=1} /^## Projektwissen$/{f=0} f' "$core")"
-    jq -n --arg c "Regeln dieses Projekts (agent-rules v3, Auszug für Sub-Agenten; gilt vor einem älteren
-Kern-Block in AGENTS.md). Schritt 5 heißt hier:
-nach jeder Änderung deinen Prüfbefehl ausführen und bei Rot beheben, höchstens drei Anläufe.
-Schritt 8 heißt: Abschlussbericht — den übernimmt der Hauptagent.
+    ctx="$(awk '/^## Never$/{f=1} /^## Project knowledge$/{f=0} f' "$core")"
+    jq -n --arg c "Rules of this project (agent-rules v3, excerpt for sub-agents; takes precedence over an
+older core block in AGENTS.md). Step 5 means here: after each change run your check command and
+fix it if red, at most three attempts. Step 8 means: final report — the main agent does that.
 
 $ctx" '{hookSpecificOutput:{hookEventName:"SubagentStart", additionalContext:$c}}'
     exit 0 ;;
@@ -51,7 +50,7 @@ $ctx" '{hookSpecificOutput:{hookEventName:"SubagentStart", additionalContext:$c}
     case "$src" in
       startup|clear|compact)
         if [ -f "$core" ] && ! core_current_in_project; then
-          printf 'agent-rules v3 — Kern (gilt vor einem älteren Kern-Block in AGENTS.md):\n\n'
+          printf 'agent-rules v3 — core (takes precedence over an older core block in AGENTS.md):\n\n'
           cat "$core"
         fi ;;
     esac ;;

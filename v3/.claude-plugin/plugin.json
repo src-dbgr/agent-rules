@@ -1,9 +1,17 @@
 {
   "name": "agent-rules",
   "version": "3.0.0-preview.1",
-  "description": "Schlanke Regeln für Coding-Agenten: ein Kern mit Endzuständen, Skills bei Bedarf, Hooks gegen Force-Push, Push auf geschützte Branches, Hook-Umgehung und ein falsches \"fertig\".",
-  "author": { "name": "agent-rules contributors" },
+  "description": "Lean rules for coding agents: one core with defined end states, skills on demand, hooks against force push, pushes to protected branches, hook bypasses and a false \"done\".",
+  "author": {
+    "name": "agent-rules contributors"
+  },
   "repository": "https://github.com/src-dbgr/agent-rules",
   "license": "MIT",
-  "keywords": ["rules", "agents-md", "hooks", "skills", "tdd"]
+  "keywords": [
+    "rules",
+    "agents-md",
+    "hooks",
+    "skills",
+    "tdd"
+  ]
 }

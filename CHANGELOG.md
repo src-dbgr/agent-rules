@@ -15,13 +15,13 @@ Versions-Bump; v3 bekommt bei seiner Freigabe eine eigene Version 3.0.0.
 
 ### Added
 - `docs/v3/`: Design, Konsistenzprüfung und Entscheidungen für v3.
-- `v3/core/CORE.md`: Kern mit Begriffen, Ablauf in acht Schritten, Endzuständen, „Nie“ und „Nur auf Anordnung“.
+- `v3/core/CORE.md`: Kern mit Begriffen, Ablauf in acht Schritten, Endzuständen, „Never“ und „Only when ordered“.
 - `v3/git-hooks/` (`pre-push`, `pre-commit`) und `v3/hooks/` (`v3/hooks/guard-git.sh`, `v3/hooks/session-start.sh`, `v3/hooks/stop-check.sh`).
 - `v3/agents/reviewer.md`, Skills `plan-and-slice`, `testing`, `deliver`, `long-task`.
 - `v3/templates/`: Schema und Beispiel für die Projektdatei .agent-rules.json.
 - `v3/install.sh` (auch `--hooks-only`), `v3/tests/run.sh`, `v3/evals/` (Runner, Einstufungs-Fälle).
 - CI führt die v3-Tests aus und prüft das Schema.
-- Skills `klaeren` (Befragen vor dem Bauen), `diagnose` (Fehler eingrenzen) und `team` (Agent Teams, nur auf Wunsch); `testing` verlangt Rot-dann-grün.
+- Skills `clarify` (Befragen vor dem Bauen), `diagnose` (Fehler eingrenzen) und `team` (Agent Teams, nur auf Wunsch); `testing` verlangt Rot-dann-grün.
 - v3 als Claude-Code-Plugin (`v3/.claude-plugin/plugin.json`, `v3/hooks/hooks.json`) mit Marketplace im Repo-Wurzelverzeichnis; `session-start.sh --inject-core` spielt den Kern ein.
 - `TaskCompleted`-Hook für Agent Teams; `install.sh --git-only`.
 - Regelbudget als Test (Kern ≤ 150 Zeilen, Skills ≤ 300 Zeilen) und Skill-Auslöse-Evals (`v3/evals/run.sh skills`).
@@ -30,6 +30,7 @@ Versions-Bump; v3 bekommt bei seiner Freigabe eine eigene Version 3.0.0.
 
 ### Changed
 - `manifest.json`: `v3/**` ist aus dem v2-Prüfumfang ausgenommen.
+- v3 auf Englisch: Kern, Skills (`klaeren` heißt jetzt `clarify`), `reviewer`, Hook- und Installer-Meldungen, Plugin, Eval-Prompts; Agenten antworten in der Sprache des Nutzers. Begriffe: *done*, *not done*, *unverified*, *waiting for answer*, *waiting for plan approval*; Stufen *small*, *normal*, *risky*; `baseline.txt`, `Approved: <date>`. DESIGN, CONSISTENCY und v2 bleiben Deutsch.
 
 ## [2.1.2] — 2026-09-10
 

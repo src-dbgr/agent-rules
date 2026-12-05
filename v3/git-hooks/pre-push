@@ -14,9 +14,9 @@ set -u
 ZERO="0000000000000000000000000000000000000000"
 
 fail() { printf 'agent-rules pre-push: %s\n' "$*" >&2; exit 1; }
-trap 'fail "interner Fehler in Zeile $LINENO — Push vorsichtshalber blockiert"' ERR
+trap 'fail "internal error at line $LINENO — push blocked to be safe"' ERR
 
-root="$(git rev-parse --show-toplevel 2>/dev/null)" || fail "kein git-Repository"
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || fail "not a git repository"
 
 protected_branches() {
   local cfg="$root/.agent-rules.json"
@@ -28,7 +28,7 @@ protected_branches() {
 d=json.load(open(sys.argv[1]))
 print("\n".join(d.get("protected_branches",["main","master"])))' "$cfg" && return
     fi
-    fail ".agent-rules.json vorhanden, aber weder jq noch python3 zum Lesen"
+    fail ".agent-rules.json present, but neither jq nor python3 to read it"
   fi
   printf '%s\n' main master
 }
@@ -54,29 +54,29 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   esac
 
   if [ "$local_sha" = "$ZERO" ]; then
-    printf 'agent-rules pre-push: Löschen von %s ist blockiert.\n' "$remote_ref" >&2
+    printf 'agent-rules pre-push: deleting %s is blocked.\n' "$remote_ref" >&2
     blocked=1; continue
   fi
 
   if [ -n "$branch" ] && is_protected "$branch"; then
-    printf 'agent-rules pre-push: Push auf geschützten Branch "%s" ist blockiert.\n' "$branch" >&2
+    printf 'agent-rules pre-push: push to protected branch "%s" is blocked.\n' "$branch" >&2
     blocked=1; continue
   fi
 
   if [ "$remote_sha" != "$ZERO" ]; then
     if ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
-      printf 'agent-rules pre-push: %s auf dem Remote ist lokal unbekannt (erst fetchen) — blockiert.\n' "$remote_ref" >&2
+      printf 'agent-rules pre-push: %s on the remote is unknown locally (fetch first) — blocked.\n' "$remote_ref" >&2
       blocked=1; continue
     fi
     if ! git merge-base --is-ancestor "$remote_sha" "$local_sha"; then
-      printf 'agent-rules pre-push: %s wäre kein Fast-Forward (Force-Push) — blockiert.\n' "$remote_ref" >&2
+      printf 'agent-rules pre-push: %s would not be a fast-forward (force push) — blocked.\n' "$remote_ref" >&2
       blocked=1; continue
     fi
   fi
 done
 
 if [ "$blocked" -ne 0 ]; then
-  printf 'agent-rules pre-push: Ist das gewollt, führe den Push selbst mit --no-verify aus.\n' >&2
+  printf 'agent-rules pre-push: if this is intended, run the push yourself with --no-verify.\n' >&2
   exit 1
 fi
 exit 0

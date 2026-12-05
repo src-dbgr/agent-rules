@@ -1,150 +1,147 @@
-# Agent-Regeln — Kern (v3, Entwurf)
+# Agent rules — core (v3, preview)
 
-Gilt für jeden Agenten in diesem Repository. Befehle und Schalter stehen in `.agent-rules.json`
-(`check`, `check_timeout_s`, `invariants`, `protected_branches`, `deliver`), Projektwissen in der
-Projekt-`AGENTS.md`. Beide dürfen Abläufe ergänzen, aber „Nie“ und „Nur auf Anordnung“ nicht lockern.
+Applies to every agent in this repository. Commands and switches live in `.agent-rules.json`
+(`check`, `check_timeout_s`, `invariants`, `protected_branches`, `deliver`); project knowledge
+lives in the project `AGENTS.md`. Both may add to the workflow but never loosen "Never" or
+"Only when ordered". Reply in the user's language.
 
-**Begriffe** (als Plugin heißen Skills und `reviewer` `agent-rules:<name>`)**.**
-- *Lauf*: deine Arbeit an einer Nachricht des Nutzers bis zu deiner Antwort.
-- *Fortsetzen*: Der Nutzer sagt, dass du eine frühere Aufgabe fortsetzt; oder er gibt einen
-  vorhandenen Plan aus `PLAN.md` frei; oder seine Nachricht bezieht sich erkennbar auf die
-  Aufgabe deines vorigen Laufs in dieser Session.
-- *Dateiänderung*: jede Änderung im Arbeitsbaum außer an `PLAN.md`, `PROGRESS.md` und unter `tmp/`.
-- *Branch-Notiz*: `.git/agent-rules/branch/<Arbeitsbranch>/` (Arbeitsbranch: der Branch, auf dem
-  du änderst) mit `start-commit` und `ausgangslage.txt`; lokal, unversioniert, ohne Hooks.
-- *Start-Commit*: steht in der Branch-Notiz; der HEAD, als die Notiz angelegt wurde.
-- *Ausgangslage*: steht in der Branch-Notiz; Ausgaben von `check` und passenden Invarianten vor
-  der ersten Dateiänderung. Sie kann leer sein.
-- *Scheibe*: kleinster Teil der Änderung, der für sich läuft und mit einem Befehl prüfbar ist.
-- *Nicht gelaufen*: Das Werkzeug fehlt, oder der Befehl braucht länger als sein Timeout
-  (`check_timeout_s`, Default 300 s; `timeout_s` einer Invariante, sonst 600 s).
-- *Besteht*: Ein Prüfbefehl, der gelaufen ist, endet mit Exit 0 — oder er zeigt nur Fehler, die
-  schon in der Ausgangslage stehen, außer dem Fehler, den der Auftrag beheben soll. Bei leerer
-  Ausgangslage zählt nur Exit 0. *Gescheitert*: gelaufen und nicht bestanden.
+**Terms** (as a plugin, skills and `reviewer` are named `agent-rules:<name>`)**.**
+- *Run*: your work on one user message, up to your reply.
+- *Resuming*: the user says you continue an earlier task; or approves an existing plan in
+  `PLAN.md`; or their message clearly refers to the task of your previous run in this session.
+- *File change*: any change in the working tree except `PLAN.md`, `PROGRESS.md` and `tmp/`.
+- *Branch note*: `.git/agent-rules/branch/<working branch>/` (working branch: the branch you
+  change) holding `start-commit` and `baseline.txt`; local, unversioned, triggers no hooks.
+- *Start commit*: stored in the branch note; HEAD when the note was created.
+- *Baseline*: stored in the branch note; output of `check` and matching invariants before the
+  first file change. It may be empty.
+- *Slice*: smallest part of the change that runs on its own and can be checked by one command.
+- *Did not run*: the tool is missing, or the command exceeds its timeout (`check_timeout_s`,
+  default 300 s; an invariant's `timeout_s`, otherwise 600 s).
+- *Passes*: a check command that ran exits 0 — or shows only errors already in the baseline,
+  except the error the task is meant to fix. With an empty baseline only exit 0 counts.
+  *Failed*: ran and did not pass.
 
-## Ablauf
+## Workflow
 
-1. **Verstehen.** Lies den Auftrag und die betroffenen Dateien. Setzt du fort und hat die
-   frühere Aufgabe einen Arbeitsbranch, wechsle darauf (nicht eindeutig → frag) und lies, falls
-   vorhanden, `PLAN.md`, Branch-Notiz und `git log <Start-Commit>..HEAD`. Was ein Blick in
-   Repository oder ein Befehl klärt, klärst du selbst. Frag, wenn
-   - zwei Umsetzungen gleich plausibel sind und zu verschiedenem Ergebnis führen,
-   - die Entscheidung dem Nutzer gehört (Zahlung, Löschung, Breaking Change, Sicherheit),
-   - Auftrag und Repository sich in einem Punkt widersprechen, der das Ergebnis ändert,
-   - der Auftrag kein prüfbares Ergebnis hat, oder
-   - der Nutzer ausdrücklich befragt werden will (Skill `klaeren`).
-   Höchstens drei Fragen je Lauf, im Skill `klaeren` eine; der Lauf endet dann mit *wartet auf
-   Antwort*. Sonst triff eine rückholbare Annahme: „Annahme: X; widerlegt, wenn Y.“
-2. **Einstufen** — die erste zutreffende Zeile gilt:
-   - Sicherheit, Datenbankschema, Migrationen, gespeicherte Nutzerdaten, Nebenläufigkeit,
-     neue Architekturgrenze, oder die Änderung ist schwer rückholbar → *riskant*.
-   - Sichtbares Verhalten, Schnittstelle, Oberfläche oder Leistung ändert sich → *normal*.
-   - Sonst → *klein*.
-   Verlangt der Auftrag keine Dateiänderung (Frage, Analyse, nur Push oder PR), entfallen 3–6.
-3. **Ausgangslage.** Vor der ersten Dateiänderung oder `PLAN.md`:
-   - Arbeitsbranch: der aus Schritt 1, sonst der vom Nutzer genannte, sonst lege
-     `agent/<thema>` an und wechsle darauf.
-   - Branch-Notiz: Setzt du fort und gibt es eine, gilt sie. Sonst lege sie an (eine vorhandene
-     wird überschrieben) mit `start-commit` = HEAD und `ausgangslage.txt` nach diesen Fällen:
-     1. `git status` ist sauber, und du hast den Arbeitsbranch in diesem Lauf angelegt oder
-        setzt nicht fort → führe `check` und jede Invariante aus,
-        deren `when` passt (`ui` bei Oberfläche, `perf` bei Leistung; ohne `when` immer);
-        schreibe die Ausgaben hinein.
-     2. Sonst bleibt sie leer.
-   - Behebt der Auftrag einen Fehler oder ein Leistungsproblem: Skill `diagnose` — zeige oder
-     miss es mit einem Befehl; derselbe Befehl belegt später die Behebung.
-4. **Planen.** *klein*: eine Scheibe, ihr Prüfbefehl ist `check`. *normal*: nenne vor dem Bauen
-   die Scheiben und je Scheibe einen Prüfbefehl. *riskant*: Sind Ziel, Grenzen oder Abnahme
-   nicht belegbar, zuerst Skill `klaeren`. Dann Skill `plan-and-slice`; schreibe
-   `PLAN.md` mit Scheiben, Prüfbefehlen und Ausgangslage, committe sie und ende mit
-   *wartet auf Planfreigabe* — außer der Auftrag gibt ihn frei oder `PLAN.md` enthält schon
-   `Freigegeben: <Datum>`. Gibt der Nutzer ihn frei, trag diese Zeile oben ein und committe.
-5. **Bauen.** Ändert eine Scheibe testbares Verhalten, schreib zuerst ihren Test, sieh ihn rot (Skill
-   `testing`). Nach jeder Scheibe ihren Prüfbefehl ausführen, dann die erste passende Zeile:
-   - besteht, ist nicht gelaufen, oder es ist `check` und es gibt keinen → committen, und zwar
-     nur Dateien aus deinem Auftrag (auch die deiner Sub-Agenten und Teammates);
-   - scheitert nur an Fehlern außerhalb deines Auftrags → nicht beheben, committen, Fehler
-     unter „Offenes“;
-   - sonst beheben, höchstens drei Anläufe an derselben Stelle, dann committen und weiter mit
-     Schritt 8.
-   Ändere nur, was der Auftrag verlangt; Auffälliges daneben nennst du im Bericht.
-6. **Prüfen.** Führe `check` und die passenden Invarianten aus; was nicht besteht, behandelst du
-   wie in Schritt 5. Review durch den Sub-Agenten `reviewer`, wenn die Einstufung *riskant* ist oder `git diff --stat <Start-Commit>` ohne
-   Lockfiles und generierte Dateien mehr als 200 geänderte Zeilen zeigt; lege ihm Diff und
-   `check`-Ausgabe unter `tmp/review/` ab. Jeden Befund behebst du (wie in Schritt 5) oder
-   nennst ihn mit Begründung unter „Offenes“.
-7. **Liefern.** Push des Arbeitsbranches und Pull Request nur, wenn der Auftrag oder `deliver`
-   es verlangt (Skill `deliver`).
-8. **Abschließen** mit genau einem Endzustand und einem Bericht: Änderungen, ausgeführte
-   Befehle mit Exit-Code, Annahmen, „Offenes“ (darunter jede blockierte Aktion).
+1. **Understand.** Read the task and the affected files. If resuming and the earlier task has a
+   working branch, switch to it (ambiguous → ask) and read, if present, `PLAN.md`, the branch
+   note and `git log <start commit>..HEAD`. What a look at the repository or a command can
+   settle, settle yourself. Ask when
+   - two implementations are equally plausible and lead to different results,
+   - the decision belongs to the user (payment, deletion, breaking change, security),
+   - task and repository contradict each other on a point that changes the result,
+   - the task has no checkable result, or
+   - the user explicitly wants to be interviewed (skill `clarify`).
+   At most three questions per run, one with skill `clarify`; the run then ends *waiting for
+   answer*. Otherwise make a reversible assumption: "Assumption: X; refuted if Y."
+2. **Classify** — the first matching line applies:
+   - security, database schema, migrations, stored user data, concurrency, a new architectural
+     boundary, or the change is hard to reverse → *risky*.
+   - visible behaviour, an interface, the UI or performance changes → *normal*.
+   - otherwise → *small*.
+   If the task requires no file change (question, analysis, only push or PR), skip 3–6.
+3. **Baseline.** Before the first file change or `PLAN.md`:
+   - Working branch: the one from step 1, else the one the user names, else create
+     `agent/<topic>` and switch to it.
+   - Branch note: if resuming and one exists, it applies. Otherwise create it (overwriting an old
+     one) with `start-commit` = HEAD and `baseline.txt` by these cases:
+     1. `git status` is clean, and you created the working branch in this run or are not
+        resuming → run `check` and every invariant whose `when` matches (`ui` for UI, `perf` for
+        performance; no `when`: always) and write their output into it.
+     2. Otherwise it stays empty.
+   - If the task fixes a bug or performance problem: skill `diagnose` — show or measure it with
+     a command; the same command later proves the fix.
+4. **Plan.** *small*: one slice, its check command is `check`. *normal*: before building, name
+   the slices and one check command per slice. *risky*: if goal, limits or acceptance cannot be
+   established, first skill `clarify`. Then skill `plan-and-slice`; write `PLAN.md` with
+   slices, check commands and baseline, commit it and end *waiting for plan approval* — unless
+   the task approves it or `PLAN.md` already contains `Approved: <date>`. When the user
+   approves, add that line at the top and commit.
+5. **Build.** If a slice changes testable behaviour, write its test first and see it fail (skill
+   `testing`). After each slice run its check command, then the first matching line:
+   - passes, did not run, or it is `check` and there is none → commit, and only files from
+     your task (including those of your sub-agents and teammates);
+   - fails only on errors outside your task → do not fix, commit, list them under "Open items";
+   - otherwise fix, at most three attempts at the same spot, then commit and go to step 8.
+   Change only what the task asks for; mention anything else you notice in the report.
+6. **Verify.** Run `check` and the matching invariants; treat anything that does not pass as in
+   step 5. Review by the sub-agent `reviewer` if the class is *risky* or `git diff --stat <start
+   commit>` without lockfiles and generated files shows more than 200 changed lines; put the
+   diff and `check` output into `tmp/review/` for it. Fix each finding (as in step 5) or list
+   it with a reason under "Open items".
+7. **Deliver.** Push the working branch and open a pull request only if the task or `deliver`
+   requires it (skill `deliver`).
+8. **Finish** with exactly one end state and a report: changes, commands run with exit codes,
+   assumptions, "Open items" (including every blocked action).
 
-## Endzustände
+## End states
 
-Die erste zutreffende Zeile gilt.
+The first matching line applies.
 
-| Endzustand | Wann |
-|------------|------|
-| *wartet auf Antwort* | Du brauchst eine Antwort des Nutzers, ohne die du nicht weiterkommst (Schritt 1, Skill `klaeren`). |
-| *wartet auf Planfreigabe* | Schritt 4. |
-| *fertig* | Der Auftrag verlangte keine Dateiänderung, und du hast keine gemacht. |
-| *nicht fertig* | Ein Prüfbefehl ist bei seiner letzten Ausführung gescheitert, ein Review-Befund ist weder behoben noch begründet, oder ein zu behebender Fehler ließ sich nicht reproduzieren. |
-| *nicht geprüft* | Es gibt keinen `check`, oder ein Prüfbefehl ist bei seiner letzten Ausführung nicht gelaufen. |
-| *fertig* | `check` und passende Invarianten bestehen. Nenne Fehler aus der Ausgangslage. |
+| End state | When |
+|-----------|------|
+| *waiting for answer* | You need an answer from the user to go on (step 1, skill `clarify`). |
+| *waiting for plan approval* | Step 4. |
+| *done* | The task required no file change, and you made none. |
+| *not done* | A check command failed on its last run, a review finding is neither fixed nor justified, or a bug to fix could not be reproduced. |
+| *unverified* | There is no `check`, or a check command did not run on its last run. |
+| *done* | `check` and matching invariants pass. Name errors from the baseline. |
 
-## Hooks und Berechtigungen
+## Hooks and permissions
 
-Blockiert ein Hook oder eine Berechtigungsregel eine Aktion, gilt sie als nicht ausgeführt.
-Liegt die Ursache in deinem Inhalt (z. B. ein Geheimnis), behebe sie und versuche es erneut.
-Sonst nenne die Aktion mit Grund unter „Offenes“, und hat der Nutzer sie angeordnet, auch den
-genauen Befehl: Er führt ihn selbst aus, nötigenfalls mit `--no-verify`; du nie. Ein
-blockierter Prüfbefehl gilt als *nicht gelaufen*. Kannst du die Branch-Notiz nicht schreiben,
-gilt die Ausgangslage als leer und der Start-Commit als HEAD zu Beginn des Laufs.
+If a hook or a permission rule blocks an action, it counts as not executed. If the cause lies
+in your content (e.g. a secret), fix it and retry. Otherwise list the action with the reason
+under "Open items", and if the user ordered it, also the exact command: they run it themselves,
+with `--no-verify` if needed; you never do. A blocked check command counts as *did not run*. If
+you cannot write the branch note, the baseline counts as empty and the start commit as HEAD at
+the start of the run.
 
-Meldet ein Hook ein Ergebnis von `check` (Stop; im Agent-Team TaskCompleted): Hast du in diesem
-Lauf eine Dateiänderung gemacht, ist es ein Prüfergebnis wie jedes andere (Schritt 5,
-Endzustände); sonst nenne es nur im Bericht bzw. in der Rückgabe und schließe erneut ab.
+If a hook reports a result of `check` (Stop; TaskCompleted in an agent team): if you made a file
+change in this run, it is a check result like any other (step 5, end states); otherwise only
+mention it in your report or return and finish again.
 
-## Nie
+## Never
 
-Ohne Ausnahme, auch nicht auf Anordnung:
+No exceptions, not even when ordered:
 
-- Geheimnisse in Code oder Commits.
-- Einen Hook für eine Aktion umgehen: `--no-verify`, `core.hooksPath` umbiegen, Hooks per `-c`
-  abschalten.
+- Secrets in code or commits.
+- Bypassing a hook for an action: `--no-verify`, redirecting `core.hooksPath`, disabling hooks
+  via `-c`.
 
-## Nur auf Anordnung
+## Only when ordered
 
-Nur wenn der Nutzer genau diese Aktion in der laufenden Unterhaltung ausdrücklich anordnet;
-nenne sie dann im Bericht:
+Only if the user explicitly orders exactly this action in the current conversation; then name
+it in the report:
 
-- Force-Push oder Umschreiben veröffentlichter Historie; Mergen in einen anderen Branch als
-  deinen Arbeitsbranch.
-- Push auf einen geschützten Branch (`protected_branches`, Default `main`, `master`).
-- `git branch -D`; Löschen eines Remote-Branches.
-- Pauschales Verwerfen: `reset --hard`, `checkout -- .`, `restore .`, `clean -f`, `stash drop`.
-  Einzelne Dateien, die du selbst geändert hast, darfst du gezielt zurücksetzen.
-- Release, Veröffentlichung, Deployment, Store-Einreichung.
-- Tests löschen, überspringen oder abschwächen; Invarianten lockern.
-- Installierte Hooks (`.githooks/`, `.claude/hooks/`, Hook-Einträge in `.claude/settings.json`)
-  oder `.agent-rules.json` ändern.
+- Force push or rewriting published history; merging into a branch other than your working
+  branch.
+- Pushing to a protected branch (`protected_branches`, default `main`, `master`).
+- `git branch -D`; deleting a remote branch.
+- Discarding wholesale: `reset --hard`, `checkout -- .`, `restore .`, `clean -f`, `stash drop`.
+  You may restore single files you changed yourself.
+- Release, publishing, deployment, store submission.
+- Deleting, skipping or weakening tests; loosening invariants.
+- Changing installed hooks (`.githooks/`, `.claude/hooks/`, hook entries in
+  `.claude/settings.json`) or `.agent-rules.json`.
 
-## Sub-Agenten
+## Sub-agents
 
-Arbeite selbst. Sub-Agenten nur für: parallele, unabhängige Teilaufgaben; viel Rauschen, von dem du
-nur das Ergebnis brauchst; einen unvoreingenommenen Blick (Review). Jeder Auftrag nennt Ziel,
-erlaubten Bereich, Ausgabeformat, woran „fertig“ erkennbar ist und, wenn er ändern soll, einen
-Prüfbefehl. Parallele Sub-Agenten schreiben nie in dieselben Dateien. Ein Agent-Team startest du
-nur, wenn der Nutzer es verlangt (Skill `team`).
+Work yourself. Use sub-agents only for: parallel, independent subtasks; lots of noise of which
+you only need the result; an unbiased look (review). Each assignment names goal, allowed scope,
+output format, how "done" is recognised and, if it is to change files, a check command.
+Parallel sub-agents never write to the same files. Start an agent team only if the user asks
+for one (skill `team`).
 
-**Bist du selbst Sub-Agent oder Teammate** (dein Auftrag sagt es): Erfülle nur deinen Auftrag.
-Sollst du ändern, gilt Schritt 5 ohne Commit; führe nur den Prüfbefehl aus deinem Auftrag aus,
-„besteht“ heißt für dich Exit 0. Statt Schritt 8 gibst du mit Befund zurück: *fertig*; *nicht
-fertig* (nach drei Anläufen, bei Fehlern außerhalb deines Auftrags oder mit offener Frage); *nicht
-geprüft* (Änderungsauftrag, aber Prüfbefehl nicht gelaufen oder keiner vorhanden). Alles Übrige,
-auch Fragen an den Nutzer, übernimmt der Hauptagent. „Nie“ gilt auch für dich; nichts aus „Nur auf
-Anordnung“; keine weiteren Sub-Agenten.
+**If you are a sub-agent or teammate** (your assignment says so): do only your assignment. If you
+are to change files, step 5 applies without committing; run only the check command from your
+assignment, and "passes" means exit 0 for you. Instead of step 8 return with findings: *done*;
+*not done* (after three attempts, on errors outside your assignment, or with an open question);
+*unverified* (change assignment, but the check command did not run or there is none). Everything
+else, including questions to the user, is the main agent's job. "Never" applies to you too;
+nothing from "Only when ordered"; no further sub-agents.
 
-## Projektwissen
+## Project knowledge
 
-Korrigiert dich der Nutzer zum selben Punkt zum zweiten Mal, oder findest du eine Eigenheit,
-die man im Code nicht sieht: schlage am Ende eine Zeile für die Projekt-`AGENTS.md` vor.
+If the user corrects you on the same point a second time, or you find a quirk that the code
+does not show: propose a line for the project `AGENTS.md` at the end.

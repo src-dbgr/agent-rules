@@ -16,10 +16,10 @@ set -f   # keine Dateinamen-Expansion beim Zerlegen des Befehls
 
 block() {
   printf 'agent-rules guard-git: %s\n' "$1" >&2
-  printf 'Siehe Kern §Hooks und Berechtigungen: Ist die Aktion angeordnet, nenne dem Nutzer den Befehl; er führt ihn selbst aus.\n' >&2
+  printf 'See core, "Hooks and permissions": if the action was ordered, give the user the command; they run it themselves.\n' >&2
   exit 2
 }
-trap 'printf "agent-rules guard-git: interner Fehler in Zeile %s — vorsichtshalber blockiert\n" "$LINENO" >&2; exit 2' ERR
+trap 'printf "agent-rules guard-git: internal error at line %s — blocked to be safe\n" "$LINENO" >&2; exit 2' ERR
 
 input="$(cat)"
 
@@ -136,7 +136,7 @@ check_segment() {
       done
       # Lesend: --get… oder nur der Schlüssel ohne Wert und ohne schreibende Option
       if [ $hp -eq 1 ] && { [ $wr -eq 1 ] || { [ $ro -eq 0 ] && [ $nonopt -ge 2 ]; }; }; then
-        block "core.hooksPath zu ändern ist nicht erlaubt (Kern §Nie)."
+        block "Changing core.hooksPath is not allowed (core, \"Never\")."
       fi ;;
 
     commit)
@@ -156,7 +156,7 @@ check_segment() {
     switch)
       for x in ${a[@]+"${a[@]}"}; do
         case "$x" in
-          --discard-changes|-f|--force) block "git switch --discard-changes verwirft Änderungen; nur auf Anordnung." ;;
+          --discard-changes|-f|--force) block "git switch --discard-changes discards changes; only when ordered." ;;
         esac
       done ;;
 
@@ -165,53 +165,53 @@ check_segment() {
       local x2 remote_seen=0 all=0
       for x in ${a[@]+"${a[@]}"}; do
         case "$x" in
-          -f|--force|--force-with-lease*|--force-if-includes|--mirror) block "Force-Push ist nur auf Anordnung erlaubt (Kern §Nur auf Anordnung)." ;;
-          -d|--delete|--prune) block "Löschen von Remote-Branches ist nur auf Anordnung erlaubt." ;;
+          -f|--force|--force-with-lease*|--force-if-includes|--mirror) block "Force push only when ordered (core, \"Only when ordered\")." ;;
+          -d|--delete|--prune) block "Deleting remote branches only when ordered." ;;
           --all|--branches) all=1 ;;
-          -*) case "$x" in -*f*) [ "${x:0:2}" != "--" ] && block "Force-Push ist nur auf Anordnung erlaubt." ;; esac ;;
+          -*) case "$x" in -*f*) [ "${x:0:2}" != "--" ] && block "Force push only when ordered." ;; esac ;;
           *) if [ $remote_seen -eq 0 ]; then remote_seen=1; else refs+=("$x"); fi ;;
         esac
       done
-      [ $all -eq 1 ] && block "git push --all schließt geschützte Branches ein."
+      [ $all -eq 1 ] && block "git push --all includes protected branches."
       if [ ${#refs[@]} -eq 0 ]; then
         x2="$(current_branch)"
-        [ -n "$x2" ] && is_protected "$x2" && block "Push auf geschützten Branch \"$x2\" ist nur auf Anordnung erlaubt."
+        [ -n "$x2" ] && is_protected "$x2" && block "Push to protected branch \"$x2\" only when ordered."
       fi
       for x in ${refs[@]+"${refs[@]}"}; do
         case "$x" in
-          +*) block "Push mit +refspec ist ein Force-Push." ;;
-          :*) block "Push mit :refspec löscht einen Remote-Branch." ;;
+          +*) block "Push with +refspec is a force push." ;;
+          :*) block "Push with :refspec deletes a remote branch." ;;
         esac
         x2="${x##*:}"; x2="${x2#refs/heads/}"
         [ "$x2" = "HEAD" ] && x2="$(current_branch)"
-        is_protected "$x2" && block "Push auf geschützten Branch \"$x2\" ist nur auf Anordnung erlaubt."
+        is_protected "$x2" && block "Push to protected branch \"$x2\" only when ordered."
       done ;;
 
     branch)
       local del=0 force=0
       for x in ${a[@]+"${a[@]}"}; do
         case "$x" in
-          -D) block "git branch -D ist nur auf Anordnung erlaubt." ;;
+          -D) block "git branch -D only when ordered." ;;
           --delete) del=1 ;;
           --force) force=1 ;;
           --*) ;;
           -*) case "$x" in *d*) del=1 ;; esac; case "$x" in *f*) force=1 ;; esac ;;
         esac
       done
-      [ $del -eq 1 ] && [ $force -eq 1 ] && block "Erzwungenes Löschen eines Branches ist nur auf Anordnung erlaubt." ;;
+      [ $del -eq 1 ] && [ $force -eq 1 ] && block "Force-deleting a branch only when ordered." ;;
 
     reset)
       for x in ${a[@]+"${a[@]}"}; do
-        [ "$x" = "--hard" ] && block "git reset --hard ist nur auf Anordnung erlaubt."
+        [ "$x" = "--hard" ] && block "git reset --hard only when ordered."
       done ;;
 
     checkout)
       local dd=0
       for x in ${a[@]+"${a[@]}"}; do
         case "$x" in
-          -f|--force) block "git checkout -f verwirft Änderungen; nur auf Anordnung." ;;
+          -f|--force) block "git checkout -f discards changes; only when ordered." ;;
           --) dd=1 ;;
-          .|:/|'*'|./) [ $dd -eq 1 ] || [ ${#a[@]} -eq 1 ] && block "Pauschales git checkout verwirft Änderungen; nur auf Anordnung." ;;
+          .|:/|'*'|./) [ $dd -eq 1 ] || [ ${#a[@]} -eq 1 ] && block "Wholesale git checkout discards changes; only when ordered." ;;
         esac
       done ;;
 
@@ -225,21 +225,21 @@ check_segment() {
         esac
       done
       if [ $broad -eq 1 ] && { [ $staged -eq 0 ] || [ $worktree -eq 1 ]; }; then
-        block "Pauschales git restore verwirft Änderungen; nur auf Anordnung."
+        block "Wholesale git restore discards changes; only when ordered."
       fi ;;
 
     clean)
       for x in ${a[@]+"${a[@]}"}; do
         case "$x" in
-          --force) block "git clean -f ist nur auf Anordnung erlaubt." ;;
+          --force) block "git clean -f only when ordered." ;;
           --*) ;;
-          -*f*) block "git clean -f ist nur auf Anordnung erlaubt." ;;
+          -*f*) block "git clean -f only when ordered." ;;
         esac
       done ;;
 
     stash)
       case "${a[0]:-}" in
-        drop|clear) block "git stash ${a[0]} ist nur auf Anordnung erlaubt." ;;
+        drop|clear) block "git stash ${a[0]} only when ordered." ;;
       esac ;;
   esac
   return 0

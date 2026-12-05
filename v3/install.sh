@@ -26,15 +26,15 @@ while [ $# -gt 0 ]; do
     --hooks-only) hooks_only=1 ;;
     --git-only) git_only=1; hooks_only=1 ;;
     --check) shift; check_cmd="${1:-}" ;;
-    -*) echo "install: unbekannte Option $1" >&2; exit 64 ;;
+    -*) echo "install: unknown option $1" >&2; exit 64 ;;
     *) target="$1" ;;
   esac
   shift
 done
-[ -n "$target" ] || { echo "Aufruf: bash v3/install.sh <projektverzeichnis> [--force] [--hooks-only] [--check \"<befehl>\"]" >&2; exit 64; }
+[ -n "$target" ] || { echo "Usage: bash v3/install.sh <project dir> [--force] [--hooks-only | --git-only] [--check \"<command>\"]" >&2; exit 64; }
 target="$(cd "$target" && pwd)"
 git -C "$target" rev-parse --show-toplevel >/dev/null 2>&1 \
-  || { echo "install: $target ist kein git-Repository" >&2; exit 1; }
+  || { echo "install: $target is not a git repository" >&2; exit 1; }
 target="$(git -C "$target" rev-parse --show-toplevel)"
 
 missing=(); warnings=()
@@ -46,7 +46,7 @@ die()  { echo "install: $*" >&2; exit 1; }
 place() {  # place <quelle> <ziel> [modus]
   local s="$1" d="$2" m="${3:-}"
   if [ -f "$d" ] && ! cmp -s "$s" "$d" && [ $force -eq 0 ]; then
-    die "$d existiert mit anderem Inhalt; mit --force überschreiben."
+    die "$d exists with different content; overwrite with --force."
   fi
   mkdir -p "$(dirname "$d")"; cp "$s" "$d"
   [ -n "$m" ] && chmod "$m" "$d"
@@ -56,13 +56,13 @@ place() {  # place <quelle> <ziel> [modus]
 # --- git-Hooks ---------------------------------------------------------------------------
 current="$(git -C "$target" config --local --get core.hooksPath || true)"
 if [ -n "$current" ] && [ "$current" != ".githooks" ] && [ $force -eq 0 ]; then
-  die "core.hooksPath ist bereits \"$current\" (z. B. husky). Nicht überschrieben; mit --force erzwingen oder Hooks dort verketten."
+  die "core.hooksPath is already \"$current\" (e.g. husky). Not overwritten; force with --force or chain the hooks there."
 fi
 gitdir="$(git -C "$target" rev-parse --git-common-dir)"
 case "$gitdir" in /*) ;; *) gitdir="$target/$gitdir" ;; esac
 for h in pre-push pre-commit; do
   if [ -z "$current" ] && [ -x "$gitdir/hooks/$h" ] && [ $force -eq 0 ]; then
-    die "$gitdir/hooks/$h existiert und würde durch core.hooksPath stillgelegt. Mit --force erzwingen oder vorher verketten."
+    die "$gitdir/hooks/$h exists and would be disabled by core.hooksPath. Force with --force or chain it first."
   fi
 done
 for h in pre-push pre-commit; do place "$src/git-hooks/$h" "$target/.githooks/$h" +x; done
@@ -77,7 +77,7 @@ if [ ! -f "$cfg" ]; then
        + (if $c == "" then {} else {check:$c} end)' > "$cfg"
   else
     printf '{\n  "rules_version": "3.0.0",\n  "check_timeout_s": 300,\n  "protected_branches": ["main", "master"]\n}\n' > "$cfg"
-    [ -n "$check_cmd" ] && note "jq fehlt: --check nicht in .agent-rules.json eingetragen"
+    [ -n "$check_cmd" ] && note "jq missing: --check not written to .agent-rules.json"
   fi
 fi
 
@@ -111,7 +111,7 @@ if command -v jq >/dev/null 2>&1; then
   ' "$settings" > "$tmpf"
   mv "$tmpf" "$settings"
 else
-  note "jq fehlt: Hook-Einträge nicht in .claude/settings.json geschrieben (siehe DESIGN §8)"
+  note "jq missing: hook entries not written to .claude/settings.json (see DESIGN §8)"
 fi
 fi  # git_only
 
@@ -124,7 +124,7 @@ if [ $hooks_only -eq 0 ]; then
   done
 
   agents="$target/AGENTS.md"
-  begin='<!-- agent-rules:core:begin (v3, nicht von Hand ändern; bash v3/install.sh aktualisiert) -->'
+  begin='<!-- agent-rules:core:begin (v3, do not edit by hand; bash v3/install.sh updates it) -->'
   end='<!-- agent-rules:core:end -->'
   block="$(printf '%s\n%s\n%s\n' "$begin" "$(cat "$src/core/CORE.md")" "$end")"
   if [ -f "$agents" ] && grep -q 'agent-rules:core:begin' "$agents"; then
@@ -138,10 +138,10 @@ if [ $hooks_only -eq 0 ]; then
   elif [ -f "$agents" ]; then
     printf '\n%s\n' "$block" >> "$agents"
   else
-    printf '# Projektwissen\n\n<Eigenheiten des Projekts, die man im Code nicht sieht.>\n\n%s\n' "$block" > "$agents"
+    printf '# Project knowledge\n\n<Quirks of this project that the code does not show.>\n\n%s\n' "$block" > "$agents"
   fi
   if grep -q '\.agent-rules/AGENTS\.md\|Gesetzbuch v2\|LAW-' "$agents"; then
-    warn "AGENTS.md enthält noch v2-Anweisungen (.agent-rules/AGENTS.md, LAW-…). Bitte entfernen, sonst widersprechen sich die Regeln."
+    warn "AGENTS.md still contains v2 instructions (.agent-rules/AGENTS.md, LAW-…). Remove them, otherwise the rules contradict each other."
   fi
 
   claude="$target/CLAUDE.md"
@@ -157,17 +157,17 @@ gi="$target/.gitignore"
 grep -qxF 'tmp/' "$gi" 2>/dev/null || printf '\n# agent-rules v3\ntmp/\n' >> "$gi"
 
 # --- Werkzeuge -----------------------------------------------------------------------------
-command -v gitleaks >/dev/null 2>&1 || note "gitleaks fehlt: pre-commit blockiert jeden Commit, bis es installiert ist"
-command -v jq >/dev/null 2>&1       || note "jq fehlt: guard-git.sh prüft dann den rohen Hook-Text; stop-check.sh und session-start.sh sind inaktiv"
-command -v perl >/dev/null 2>&1     || note "perl fehlt: stop-check.sh kann check nicht mit Timeout ausführen"
-[ -n "$(jq -r '.check // empty' "$cfg" 2>/dev/null)" ] || note "kein check in .agent-rules.json: Endzustand bleibt \"nicht geprüft\" (Kern §Endzustände)"
+command -v gitleaks >/dev/null 2>&1 || note "gitleaks missing: pre-commit blocks every commit until it is installed"
+command -v jq >/dev/null 2>&1       || note "jq missing: guard-git.sh then checks the raw hook text; stop-check.sh and session-start.sh are inactive"
+command -v perl >/dev/null 2>&1     || note "perl missing: stop-check.sh cannot run check with a timeout"
+[ -n "$(jq -r '.check // empty' "$cfg" 2>/dev/null)" ] || note "no check in .agent-rules.json: end state stays \"unverified\" (core, end states)"
 
 # --- Bericht -------------------------------------------------------------------------------
-echo "agent-rules v3 installiert in $target$([ $git_only -eq 1 ] && echo ' (nur git-Hooks)' || { [ $hooks_only -eq 1 ] && echo ' (nur Hooks)'; })"
-echo "Keine Serverschicht (DESIGN §12.3): alles hier ist lokal umgehbar."
-for w in ${warnings[@]+"${warnings[@]}"}; do echo "Warnung: $w"; done
+echo "agent-rules v3 installed in $target$([ $git_only -eq 1 ] && echo ' (git hooks only)' || { [ $hooks_only -eq 1 ] && echo ' (hooks only)'; })"
+echo "No server layer (DESIGN §12.3): everything here can be bypassed locally."
+for w in ${warnings[@]+"${warnings[@]}"}; do echo "Warning: $w"; done
 if [ ${#missing[@]} -gt 0 ]; then
-  echo "Nicht eingerichtet:"
+  echo "Not set up:"
   for m in "${missing[@]}"; do echo "  - $m"; done
   exit 3
 fi

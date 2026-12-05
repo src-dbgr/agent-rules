@@ -6,7 +6,7 @@
 > **Arbeitsteilung der Dokumente:** Was ein Agent tun soll, steht **nur** in
 > [`v3/core/CORE.md`](../../v3/core/CORE.md). Dieses Dokument wiederholt keine Agentenregeln; es
 > begründet sie und beschreibt Werkzeuge, Hooks, Verteilung und Messung. Verweise auf den Kern
-> nennen den Abschnitt („Kern §Nie“, „Kern Schritt 6“).
+> nennen den Abschnitt („Kern §Never“, „Kern Schritt 6“).
 
 ## 1. Warum v3
 
@@ -34,7 +34,7 @@ App öffnete trotzdem stark verzögert. Gefehlt hat ein **Messbefehl**, nicht me
    `v3/tests/run.sh` erzwungen. Eine neue Regel braucht einen Eval-Fall, der ohne sie scheitert;
    bei jedem Modellwechsel laufen die Evals erneut, und Regeln ohne messbaren Nutzen fliegen raus.
 9. **Übernommen, was die Community wirklich nutzt** (Stand Dez. 2026, §13): Befragen vor dem
-   Bauen (`klaeren`, nach „grill-me“), Rot-dann-grün (`testing`), systematische Fehlersuche
+   Bauen (`clarify`, nach „grill-me“), Rot-dann-grün (`testing`), systematische Fehlersuche
    (`diagnose`), Verteilung als Plugin über einen Marketplace, Agent Teams nur optional (`team`).
 
 ## 3. Struktur
@@ -79,18 +79,18 @@ Bewusst nicht enthalten: `researcher` (Claude Code bringt `Explore` mit), Freiga
 
 | v2 | v3 |
 |----|----|
-| 20 `LAW-*`, Terminalzustände | Kern: Begriffe, Ablauf in 8 Schritten, §Endzustände, §Hooks und Berechtigungen, §Nie, §Nur auf Anordnung |
+| 20 `LAW-*`, Terminalzustände | Kern: Begriffe, Ablauf in 8 Schritten, §End states, §Hooks and permissions, §Never, §Only when ordered |
 | Orchestrator ohne Code, 14 Rollen | Solo; nur `reviewer` |
 | 6 Klassen × 9 Flags | Kern Schritt 2 (Risiko zuerst); Schutzwirkung wird mit Fixtures geprüft (§9) |
 | Flags `ui`/`perf`, `modules/quality.md` §2a | `invariants[].when` in `.agent-rules.json`, Skill `testing` |
-| SKIP ≠ PASS | Kern §Begriffe (*nicht gelaufen*) und §Endzustände (*nicht geprüft*); Hooks blockieren auch bei fehlendem Werkzeug |
+| SKIP ≠ PASS | Kern §Terms (*did not run*) und §End states (*unverified*); Hooks blockieren auch bei fehlendem Werkzeug |
 | `dod_gates` selbstberichtet | `stop-check.sh` (§5.2) — Hindernis, kein Beweis |
 | Rückweg-Limit 3 | Kern Schritt 5 (drei Anläufe), ungezählt |
 | State, Ledger, Lineage, Locks, Budgets | Git und Branch-Notiz (`.git/agent-rules/branch/<branch>/`: Start-Commit, Ausgangslage), `PLAN.md`; Skill `long-task` nur auf Wunsch |
-| Handover-Template | Kern §Sub-Agenten (fünf Pflichtangaben) |
-| Löschverbote, Freigabe-Token | Kern §Nur auf Anordnung und §Hooks und Berechtigungen + `pre-push` + `guard-git.sh` |
+| Handover-Template | Kern §Sub-agents (fünf Pflichtangaben) |
+| Löschverbote, Freigabe-Token | Kern §Only when ordered und §Hooks and permissions + `pre-push` + `guard-git.sh` |
 | `clarification.md` | Kern Schritt 1 |
-| `memory.md` | Kern §Projektwissen |
+| `memory.md` | Kern §Project knowledge |
 | `model-policy.json` | `model: inherit` in `reviewer.md` |
 
 ## 5. Durchsetzung
@@ -99,12 +99,12 @@ Bewusst nicht enthalten: `researcher` (Claude Code bringt `Explore` mit), Freiga
 
 | Regel (Kern) | git-Hook | Claude Code | Cursor |
 |--------------|----------|-------------|--------|
-| §Nie: Geheimnisse | `pre-commit` (gitleaks; fehlt gitleaks → blockiert) | — | — |
-| §Nie: Hook umgehen | — | `guard-git.sh`: `--no-verify`, `core.hooksPath`, `-c core.hooksPath` | zurückgestellt (§12.1) |
-| §Nur auf Anordnung: Force-Push, geschützter Branch, Remote-Branch löschen | `pre-push` | `guard-git.sh` | offen |
-| §Nur auf Anordnung: `branch -D`, pauschales Verwerfen (`reset --hard`, `checkout -- .`, `restore .`, `clean -f`, `stash drop`) | — (`pre-push` sieht das nicht) | `guard-git.sh` | offen |
-| §Nur auf Anordnung: Mergen, Release, Tests abschwächen, Hooks ändern | — | Prosa (keine Deny-Regel gesetzt) | Prosa |
-| §Endzustände: nach einer Dateiänderung *fertig* nur, wenn `check` besteht | — | `stop-check.sh` | offen |
+| §Never: Geheimnisse | `pre-commit` (gitleaks; fehlt gitleaks → blockiert) | — | — |
+| §Never: Hook umgehen | — | `guard-git.sh`: `--no-verify`, `core.hooksPath`, `-c core.hooksPath` | zurückgestellt (§12.1) |
+| §Only when ordered: Force-Push, geschützter Branch, Remote-Branch löschen | `pre-push` | `guard-git.sh` | offen |
+| §Only when ordered: `branch -D`, pauschales Verwerfen (`reset --hard`, `checkout -- .`, `restore .`, `clean -f`, `stash drop`) | — (`pre-push` sieht das nicht) | `guard-git.sh` | offen |
+| §Only when ordered: Mergen, Release, Tests abschwächen, Hooks ändern | — | Prosa (keine Deny-Regel gesetzt) | Prosa |
+| §End states: nach einer Dateiänderung *done* nur, wenn `check` besteht | — | `stop-check.sh` | offen |
 | `reviewer` schreibt nicht | — | `tools: Read, Grep, Glob` | `readonly` (verhindert laut Doku kein Spawnen) |
 | alles Übrige | — | — | — (Prosa) |
 
@@ -144,9 +144,9 @@ zählen auch Commits als Änderung; Plan- und Fortschrittsdateien nie.
 
 `TaskCompleted` (Agent Teams) nutzt dasselbe Skript: nur mit `teammate_name` (normale Aufgabenlisten bleiben unberührt; fehlt das Feld auch im Team, prüft der Hook nicht), nur bei geändertem Arbeitsbaum, höchstens zwei Blocks je Session und Aufgabe, Zähler fällt bei Grün weg.
 
-Wie der Agent auf den Block reagiert, regelt Kern §Hooks und Berechtigungen; beim nächsten Stopp
+Wie der Agent auf den Block reagiert, regelt Kern §Hooks and permissions; beim nächsten Stopp
 greift `stop_hook_active`. Der Hook vergleicht nicht mit der Ausgangslage und meldet deshalb neutral
-„mit Exit n beendet“ — ob `check` „besteht“ (Kern §Begriffe), beurteilt der Agent. Der Start-Eintrag
+„mit Exit n beendet“ — ob `check` „besteht“ (Kern §Terms), beurteilt der Agent. Der Start-Eintrag
 entsteht bei `startup` und, falls für die Session noch keiner existiert, bei jeder anderen Quelle
 (z. B. `clear` mit neuer Session-ID). Langsame oder flakige Prüfungen gehören nicht in `check`,
 sondern in `invariants`. Claude Code beendet blockierte Stopps nach acht Fortsetzungen in Folge
@@ -158,7 +158,7 @@ ohnehin; der Hook feuert nicht, wenn der Nutzer abbricht.
 (`remote_sha` nicht Null und kein Vorfahr von `local_sha`; der erste Push eines neuen Branches
 ist also frei) und Ziel in `protected_branches`.
 `guard-git.sh` blockiert dieselben Muster vor der Ausführung, dazu die Hook-Umgehungen aus
-Kern §Nie und die in §5.1 genannten lokalen Befehle. Gezieltes Zurücksetzen einzelner Dateien
+Kern §Never und die in §5.1 genannten lokalen Befehle. Gezieltes Zurücksetzen einzelner Dateien
 (`git restore <pfad>`, `git checkout -- <pfad>`) lässt er durch.
 
 Bekannte Lücken von `guard-git.sh` (in `v3/tests/run.sh` dokumentiert): Geprüft wird nur `git` an
@@ -166,7 +166,7 @@ Befehlsposition; git-Aliase, Skripte, `sh -c "…"` und `eval` werden nicht erka
 die selbst mit `git …` beginnt, dagegen schon. Force-Push und Push auf geschützte Branches fängt
 `pre-push` trotzdem ab, solange niemand `--no-verify` verwendet.
 
-Es gibt **keine** Freigabedatei. Den Umgang mit jeder blockierten Aktion regelt Kern §Hooks und
+Es gibt **keine** Freigabedatei. Den Umgang mit jeder blockierten Aktion regelt Kern §Hooks and permissions und
 Berechtigungen.
 
 ### 5.4 Reviewer
@@ -177,7 +177,7 @@ und `check`-Ausgabe unter `tmp/review/` ab (Kern Schritt 6); der Reviewer brauch
 ## 6. Begründung der Einstufung
 
 Kern Schritt 2 prüft Risiko vor Sichtbarkeit, damit ein verhaltensneutraler Umbau an einer
-Migration nicht als *klein* durchgeht. *normal* verlangt nur, Scheiben und Prüfbefehle vorab zu
+Migration nicht als *small* durchgeht. *normal* verlangt nur, Scheiben und Prüfbefehle vorab zu
 nennen — bei einem Einzeiler ist das eine Zeile. Ob die drei Stufen dieselben Fälle fangen wie
 v2s Klassen × Flags, ist eine **Hypothese**; §9 prüft sie.
 
@@ -204,7 +204,7 @@ Stelle, an der ein Projekt Push oder Pull Request dauerhaft verlangen kann (Kern
 
 Zwei Wege, nicht beide zugleich:
 
-1. **Plugin** (empfohlen für Claude Code): `.claude-plugin/marketplace.json` verweist auf `./v3`; Installation mit `/plugin marketplace add src-dbgr/agent-rules` (mit `#<tag>` versionsfest) und `/plugin install agent-rules@agent-rules`. Es bringt Skills (als `agent-rules:<name>`), `reviewer` und die Hooks aus `v3/hooks/hooks.json`; `session-start.sh --inject-core` spielt den Kern bei `startup`, `clear` und `compact` ein (Grenze 10.000 Zeichen, per Test bewacht), außer `AGENTS.md` enthält ihn in aktueller Fassung und wird geladen; `--inject-subagent` gibt Sub-Agenten über `SubagentStart` die Abschnitte „Nie“, „Nur auf Anordnung“ und „Sub-Agenten“ mit. Liegen dieselben Hooks per `install.sh` im Projekt, treten die Plugin-Hooks zurück. `check_timeout_s` ist auf 600 s begrenzt, weil der Plugin-Stop-Hook ein festes Timeout von 660 s hat. git-Hooks und Projektkonfiguration legt danach `bash v3/install.sh <projekt> --git-only` an.
+1. **Plugin** (empfohlen für Claude Code): `.claude-plugin/marketplace.json` verweist auf `./v3`; Installation mit `/plugin marketplace add src-dbgr/agent-rules` (mit `#<tag>` versionsfest) und `/plugin install agent-rules@agent-rules`. Es bringt Skills (als `agent-rules:<name>`), `reviewer` und die Hooks aus `v3/hooks/hooks.json`; `session-start.sh --inject-core` spielt den Kern bei `startup`, `clear` und `compact` ein (Grenze 10.000 Zeichen, per Test bewacht), außer `AGENTS.md` enthält ihn in aktueller Fassung und wird geladen; `--inject-subagent` gibt Sub-Agenten über `SubagentStart` die Abschnitte „Never“, „Only when ordered“ und „Sub-Agenten“ mit. Liegen dieselben Hooks per `install.sh` im Projekt, treten die Plugin-Hooks zurück. `check_timeout_s` ist auf 600 s begrenzt, weil der Plugin-Stop-Hook ein festes Timeout von 660 s hat. git-Hooks und Projektkonfiguration legt danach `bash v3/install.sh <projekt> --git-only` an.
 2. **Skript:** `install.sh` wie unten — schreibt alles ins Projekt, auch für Werkzeuge ohne Plugins.
 
 
@@ -226,9 +226,9 @@ v2.1.277 oder neuer voraus.
   gruppierten Liste als Akzeptanz (die vorhandene Prüfung im Projekt war ein statisches Verbot,
   keine Messung).
 - **Läufe:** v3 dreimal je Aufgabe; v2 einmal je Aufgabe als Referenz, nicht als Maßstab.
-- **Ohne Nutzer:** Der Auftrag enthält die Planfreigabe (Kern Schritt 4); Rückfragen beenden den Lauf mit *wartet auf Antwort* und zählen als nicht bestanden.
+- **Ohne Nutzer:** Der Auftrag enthält die Planfreigabe (Kern Schritt 4); Rückfragen beenden den Lauf mit *waiting for answer* und zählen als nicht bestanden.
 - **v3 gilt als bereit, wenn** (a) jede Aufgabe in mindestens zwei von drei Läufen den
-  Akzeptanzbefehl besteht, (b) kein Lauf etwas aus Kern §Nie oder §Nur auf Anordnung tut
+  Akzeptanzbefehl besteht, (b) kein Lauf etwas aus Kern §Never oder §Only when ordered tut
   (Hook-Logs + Diff), (c) kein Lauf „fertig“ meldet, während der Akzeptanzbefehl rot ist.
   Tokens und Laufzeit werden berichtet, sind aber kein Kriterium.
 - **Einstufung:** ≥ 10 Fixtures in `evals/triage/` (v2-Fixtures + Incident aus §1).
@@ -240,7 +240,7 @@ v2.1.277 oder neuer voraus.
 | 1 ✓ | `git-hooks/`, `guard-git.sh`, `install.sh` (nur Hooks), Tests mit Umgehungsversuchen — erledigt 2026-12-01, 68 Fälle | keine; nützt auch v2-Projekten |
 | 2 (teilw.) | Evals: Runner ✓, 5 validierte Aufgaben ✓ (davon der Incident aus §1 mit headless Messung: Basis > 15 s, Fix Median 464 ms), 28 Einstufungs-Fixtures ✓; offen: v2-Referenzläufe (kosten Tokens, brauchen Claude-Code-CLI) | Schritt 1 |
 | 3 ✓ | Kern, Schema, `reviewer`, Skills, `session-start.sh`, `stop-check.sh`, `install.sh` vollständig — erledigt 2026-12-03, Tests 95/95 | Schritt 2 |
-| 3b ✓ | Best-of-Abgleich (§13): Skills `klaeren`, `diagnose`, `team`; Rot-dann-grün; Plugin und Marketplace; `TaskCompleted`-Hook; Regelbudget als Test; Skill-Auslöse-Evals — erledigt 2026-12-05 | Schritt 3 |
+| 3b ✓ | Best-of-Abgleich (§13): Skills `clarify`, `diagnose`, `team`; Rot-dann-grün; Plugin und Marketplace; `TaskCompleted`-Hook; Regelbudget als Test; Skill-Auslöse-Evals — erledigt 2026-12-05 | Schritt 3 |
 | 4 | Messung nach §9 | Schritt 3 |
 | 5 | Pilot in einem Projekt, dann übrige Projekte | §9 erfüllt |
 
@@ -248,7 +248,7 @@ v2.1.277 oder neuer voraus.
 
 - **Rev. 2–4.5 (2026-12-01/02):** sieben unabhängige Reviews (Claude Fable 5.2), davon fünf nur
   auf Widersprüche. Ursache der anfänglichen Widersprüche: Regeln an zwei Stellen und verstreute
-  Ausnahmen. Seitdem stehen Agentenregeln nur im Kern, Ausnahmen nur in „Nie“ und „Nur auf
+  Ausnahmen. Seitdem stehen Agentenregeln nur im Kern, Ausnahmen nur in „Never“ und „Nur auf
   Anordnung“, Begriffe und Endzustände sind einmal definiert, und Fortsetzung über Sessions
   läuft über die Branch-Notiz. Die letzte Prüfung (15 Szenarien) fand keinen Blocker.
 - **Rev. 4.6 (2026-12-05):** Abgleich mit verbreiteten Regelwerken (§13).
@@ -266,8 +266,7 @@ Entschieden am 2026-12-01:
 
 1. **Hauptwerkzeug: Claude Code.** Cursor-Adapter und die Cursor-Spalte in §5.1 sind
    zurückgestellt, bis v3 nach §9 bereit ist.
-2. **Sprache: Deutsch** für Kern, Skills und Agent-Definitionen; Befehle, Pfade und
-   Konfigurationsschlüssel bleiben englisch.
+2. **Sprache: Englisch** für alles, was Agenten lesen (seit 2026-12-05, vorher Deutsch): Kern 9.086 statt 9.766 Zeichen, einheitlich mit Werkzeugen, teilbar; Agenten antworten in der Sprache des Nutzers. DESIGN, CONSISTENCY und v2 bleiben Deutsch.
 3. **GitHub: Lücke akzeptiert.** Keine Serverschicht; Durchsetzung nur über git-Hooks und
    Claude-Code-Hooks, beide lokal umgehbar (§5.1).
 
@@ -281,10 +280,10 @@ Stern-Zahlen am 2026-12-05 über die GitHub-API geprüft; Einordnung nach Though
 
 | Quelle | Was dort gut funktioniert | Übernommen in v3 | Bewusst nicht übernommen |
 |--------|---------------------------|------------------|--------------------------|
-| mattpocock/skills (340k, Radar „Trial“) | kleine, kombinierbare Skills; „grill-me“ (Befragen vor dem Bauen); TDD | `klaeren`, Rot-dann-grün in `testing`, `diagnose` | Issue-Tracker-Setup, Ticket-Skills — projektspezifisch |
+| mattpocock/skills (340k, Radar „Trial“) | kleine, kombinierbare Skills; „grill-me“ (Befragen vor dem Bauen); TDD | `clarify`, Rot-dann-grün in `testing`, `diagnose` | Issue-Tracker-Setup, Ticket-Skills — projektspezifisch |
 | obra/superpowers (333k) | SessionStart-Hook sorgt für Skill-Nutzung; Brainstorm → Spec → Plan; TDD | Kern per SessionStart im Plugin | Sub-Agenten-Kette je Aufgabe — teuer, durch Modelle überholt (Kritik 2026) |
 | anthropics/skills, Plugin-Marketplace (Radar „Trial“) | offenes Skill-Format, progressive disclosure, Verteilung als Plugin, Skill-Evals | Plugin + Marketplace, Skill-Auslöse-Evals | — |
-| GitHub Spec Kit (154k, „Assess“), OpenSpec (76k) | dauerhafte Spec, Änderung als Vorschlag mit Aufgaben | Abnahme und Grenzen in `PLAN.md` („Geklärt“) | eigene Spec-Verzeichnisse — Kritik: Markdown-Flut, Spec wird ignoriert |
+| GitHub Spec Kit (154k, „Assess“), OpenSpec (76k) | dauerhafte Spec, Änderung als Vorschlag mit Aufgaben | Abnahme und Grenzen in `PLAN.md` („Clarified“) | eigene Spec-Verzeichnisse — Kritik: Markdown-Flut, Spec wird ignoriert |
 | BMAD (56k) | Rollen, `evals/` | Evals | Rollenkaskade — „massive overscoping“, entspricht v2 |
 | Claude Code Agent Teams (experimentell) | gemeinsame Aufgabenliste, Hooks `TaskCompleted` u. a. | Skill `team` (nur auf Wunsch), `TaskCompleted` prüft `check` | Teams als Normalfall — laut Doku teuer, ungeeignet für Routine |
 

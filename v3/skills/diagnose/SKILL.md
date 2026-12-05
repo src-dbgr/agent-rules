@@ -1,53 +1,53 @@
 ---
 name: diagnose
-description: Fehler, Regressionen, Abstürze, sporadische Fehler und Leistungsprobleme systematisch eingrenzen — schnelle Reproduktion, Hypothesen, Ursache belegen, dann beheben. Laden, wenn der Auftrag einen Fehler oder ein Leistungsproblem behebt (Kern Schritt 3).
+description: Narrow down bugs, regressions, crashes, flaky failures and performance problems systematically — fast reproduction, hypotheses, proven cause, then the fix. Load when the task fixes a bug or a performance problem (core step 3).
 ---
 
 # Diagnose
 
-Ziel: die Ursache **belegen**, bevor du sie behebst. Ein grüner Test nach einer Vermutung ist
-kein Beleg, wenn er vorher nicht rot war.
+Goal: **prove** the cause before fixing it. A green test after a guess proves nothing if it was
+never red.
 
-Ist die Ursache nach dem Lesen offensichtlich (z. B. Tippfehler, falscher Vergleich), genügen
-Schritt 1, 3 und 4; die Hypothesen in Schritt 2 entfallen.
+If the cause is obvious after reading (e.g. a typo, a wrong comparison), steps 1, 3 and 4 are
+enough; the hypotheses of step 2 can be skipped.
 
-## 1. Reproduzieren
+## 1. Reproduce
 
-- Erstes Ziel ist eine **schnelle** Rückmeldung: der kleinste Befehl, der den Fehler in Sekunden
-  zeigt (Test, Skript, Messung). Er muss jetzt rot sein bzw. den schlechten Messwert zeigen.
-- Sporadische Fehler: den Befehl in einer Schleife laufen lassen (z. B. 50-mal) und die Fehlerrate
-  festhalten; Rate erhöhen durch mehr Last, weniger Zeit, parallele Läufe.
-- Gelingt keine Reproduktion: notiere, was du versucht hast, und welche Bedingungen fehlen
-  (Daten, Umgebung, Schritte). Ohne Reproduktion keine Behebung — Endzustand *nicht fertig*,
-  die fehlenden Bedingungen unter „Offenes“ (Kern §Endzustände).
-- Bei Leistung: mehrere Läufe, Median, frischer Zustand je Lauf; gemessen wird, was der Nutzer
-  spürt (Skill `testing`, Abschnitt Leistung).
+- First goal is **fast** feedback: the smallest command that shows the bug within seconds (test,
+  script, measurement). It must be red now or show the bad value.
+- Flaky failures: run the command in a loop (e.g. 50 times) and record the failure rate; raise
+  the rate with more load, less time, parallel runs.
+- If you cannot reproduce: record what you tried and which conditions are missing (data,
+  environment, steps). No reproduction, no fix — end state *not done*, missing conditions under
+  "Open items" (core, end states).
+- Performance: several runs, median, fresh state per run; measure what the user feels (skill
+  `testing`, section performance).
 
-## 2. Eingrenzen
+## 2. Narrow down
 
-- Schreibe zwei bis vier Hypothesen auf, je mit einer Beobachtung, die sie widerlegen würde.
-- Prüfe die billigste zuerst: Logs, gezielte Ausgaben, ein Breakpoint, ein Test mit weniger Daten.
-- Instrumentiere an Komponentengrenzen (Eingang/Ausgang je Schicht), um die Stelle zu finden, an
-  der richtige Daten zu falschen werden. Entferne die Instrumentierung danach.
-- Bei Regressionen: `git bisect run <reproduktionsbefehl>` zwischen letztem guten und erstem
-  schlechten Stand, wenn der Befehl schnell genug ist.
-- Halte jede verworfene Hypothese fest; sie gehört in den Bericht (Sackgassen).
+- Write down two to four hypotheses, each with an observation that would refute it.
+- Test the cheapest first: logs, targeted output, a breakpoint, a test with less data.
+- Instrument at component boundaries (input/output per layer) to find where correct data turns
+  wrong. Remove the instrumentation afterwards.
+- Regressions: `git bisect run <repro command>` between the last good and first bad state, if
+  the command is fast enough.
+- Record every refuted hypothesis; it belongs in the report (dead ends).
 
-## 3. Ursache belegen
+## 3. Prove the cause
 
-Die Ursache gilt als belegt, wenn eine gezielte Änderung genau an ihr den Reproduktionsbefehl
-von rot auf grün bringt — und das Zurücknehmen dieser Änderung ihn wieder rot macht.
+The cause is proven when a targeted change exactly there turns the repro command from red to
+green — and reverting that change turns it red again.
 
-## 4. Beheben
+## 4. Fix
 
-- Behebe die Ursache, nicht das Symptom. Kein `try/catch` um den Fehler, kein längerer Timeout,
-  keine abgeschwächte Assertion (Kern §Nur auf Anordnung).
-- Der Reproduktionsbefehl wird zum Regressionstest. Passt er besser als Invariante, schlage das
-  im Bericht vor; `.agent-rules.json` ändert nur, wer es anordnet (Kern §Nur auf Anordnung).
-- Suche nach demselben Muster an anderen Stellen; nenne Funde im Bericht, statt sie ungefragt
-  mitzuändern (Kern Schritt 5).
+- Fix the cause, not the symptom. No `try/catch` around the error, no longer timeout, no weaker
+  assertion (core, "Only when ordered").
+- The repro command becomes the regression test. If it fits better as an invariant, propose that
+  in the report; only someone who orders it changes `.agent-rules.json` (core, "Only when
+  ordered").
+- Look for the same pattern elsewhere; report findings instead of changing them unasked (core
+  step 5).
 
-## Bericht
+## Report
 
-Reproduktion (Befehl, vorher/nachher), belegte Ursache, verworfene Hypothesen, Behebung,
-ähnliche Stellen.
+Reproduction (command, before/after), proven cause, refuted hypotheses, fix, similar spots.
