@@ -1,4 +1,4 @@
-# v3 — Konsistenzprüfung (Revision 4.5)
+# v3 — Konsistenzprüfung (Revision 4.6)
 
 Geprüft: [`v3/core/CORE.md`](../../v3/core/CORE.md) gegen sich selbst und gegen [`DESIGN.md`](DESIGN.md)
 §5–§9. Teil A listet die Stellen, an denen sich Regeln berühren; Teil B spielt 14 Szenarien
@@ -43,7 +43,15 @@ durch. Bei jeder Änderung am Kern werden beide Teile nachgeführt.
 | 34 | Sub-Agent: Fehler außerhalb des Auftrags / kein Prüfbefehl | *nicht fertig* bzw. *nicht geprüft* (Kern §Sub-Agenten). |
 | 35 | Blockierter Prüfbefehl / Notiz nicht schreibbar | Prüfbefehl gilt als *nicht gelaufen*; Ausgangslage leer, Start-Commit = HEAD bei Laufbeginn (Kern §Hooks und Berechtigungen). |
 | 36 | Commit ↔ fremde uncommittete Änderungen | Schritt 5: nur eigene Dateien committen. |
-| 31 | Kernlänge | 150 Zeilen; DESIGN §3 verlangt ≤ 150. |
+| 31 | Kernlänge | 150 Zeilen; Budget ≤ 150 (DESIGN §2.8), von `v3/tests/run.sh` erzwungen. |
+| 37 | Skill `klaeren` (eine Frage pro Antwort, höchstens fünf) ↔ Kern Schritt 1 (höchstens drei Fragen je Lauf) | Grenze gilt je Lauf; `klaeren` stellt eine je Lauf. Endzustand *wartet auf Antwort* nennt beide Quellen. |
+| 38 | `klaeren` bei *riskant* ↔ Einstufung erst in Schritt 2 | `klaeren` steht in Schritt 4, nach der Einstufung. |
+| 39 | Teammate eines Agent-Teams ↔ Hauptagent-Regeln | Kern §Sub-Agenten gilt auch für Teammates; der Spawn-Auftrag beginnt mit „Du bist Teammate.“ (Skill `team`). |
+| 40 | Skill `team` ↔ Einstellung `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` | Der Agent setzt sie nicht; ohne sie arbeitet er ohne Team weiter. |
+| 41 | `TaskCompleted` blockiert ↔ drei Anläufe | Hook blockiert höchstens zweimal je Aufgabe; danach entscheidet der Teammate nach Kern (Rückgabe *nicht fertig*). |
+| 42 | Plugin spielt Kern ein ↔ Kern schon in `AGENTS.md` | `session-start.sh --inject-core` gibt nichts aus, wenn die Markierung in `AGENTS.md` steht; kein doppelter Kern. |
+| 43 | Plugin und `install.sh` zugleich | DESIGN §8: nicht beide; zum Plugin passt `install.sh --git-only`. |
+| 44 | `diagnose` „keine abgeschwächte Assertion“ ↔ §Nur auf Anordnung | Gleiche Regel, im Skill nur wiederholt und auf den Kern verwiesen. |
 
 ## B. Szenarien
 

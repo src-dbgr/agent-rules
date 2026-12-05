@@ -1164,7 +1164,8 @@
       "lib/**",
       "node_modules/**",
       "*.log",
-      "v3/**"
+      "v3/**",
+      ".claude-plugin/**"
     ],
     "expected_removals": [
       {

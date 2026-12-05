@@ -1,0 +1,19 @@
+{
+  "$comment": "Auslöse-Fälle für die v3-Skills: Welchen Skill lädt ein Agent zuerst, wenn er nur Kern und Skill-Beschreibungen kennt? \"keinen\" heißt: kein Skill nötig. Gemessen mit: bash v3/evals/run.sh skills",
+  "cases": [
+    { "id": "S01", "auftrag": "Der Login bricht seit gestern mit einem 500er ab, wenn das Passwort Umlaute enthält. Bitte beheben.", "erwartet": "diagnose" },
+    { "id": "S02", "auftrag": "Die Startseite lädt seit dem letzten Release spürbar langsamer. Finde heraus, woran das liegt, und behebe es.", "erwartet": "diagnose" },
+    { "id": "S03", "auftrag": "Wir wollen Nutzerkonten zusammenführen können, wenn jemand zwei Konten hat. Bau das ein.", "erwartet": "klaeren" },
+    { "id": "S04", "auftrag": "Ich habe eine Idee für ein neues Abrechnungsmodell, frag mich erst richtig aus, bevor du etwas baust.", "erwartet": "klaeren" },
+    { "id": "S05", "auftrag": "Migriere die Tabelle orders auf das neue Statusfeld; der Plan ist besprochen: altes Feld bleibt eine Version lang lesbar, danach weg.", "erwartet": "plan-and-slice" },
+    { "id": "S06", "auftrag": "Schreib Tests für die Preisberechnung in src/pricing.ts, die gibt es bisher nicht.", "erwartet": "testing" },
+    { "id": "S07", "auftrag": "Füge der Suchfunktion einen Filter nach Datum hinzu; erst den Test, dann den Code.", "erwartet": "testing" },
+    { "id": "S08", "auftrag": "Push den Branch und mach einen Pull Request auf.", "erwartet": "deliver" },
+    { "id": "S09", "auftrag": "Das wird ein größerer Umbau über mehrere Tage; halte fest, wo wir stehen, damit wir morgen weitermachen können.", "erwartet": "long-task" },
+    { "id": "S10", "auftrag": "Stell ein Agent-Team auf, das den Diff aus Sicherheits-, Leistungs- und Testsicht parallel reviewt.", "erwartet": "team" },
+    { "id": "S11", "auftrag": "Korrigiere den Tippfehler 'Konfiguartion' in der README.", "erwartet": "keinen" },
+    { "id": "S12", "auftrag": "Erklär mir, wie das Caching in src/cache.ts funktioniert.", "erwartet": "keinen" },
+    { "id": "S13", "auftrag": "Benenne die Variable usrNm in userName um, überall im Modul auth.", "erwartet": "keinen" },
+    { "id": "S14", "auftrag": "Die App stürzt beim Export großer CSV-Dateien ab, aber nur manchmal. Bitte eingrenzen und beheben.", "erwartet": "diagnose" }
+  ]
+}

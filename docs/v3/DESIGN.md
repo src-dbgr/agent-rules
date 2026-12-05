@@ -29,6 +29,13 @@ App öffnete trotzdem stark verzögert. Gefehlt hat ein **Messbefehl**, nicht me
 5. Prozesswissen lädt bei Bedarf (Skills).
 6. Eine Quelle für Agentenregeln (der Kern); dieses Dokument wiederholt sie nicht.
 7. Erst messen, dann ausrollen.
+8. **Regelbudget statt Regelwachstum** (Thoughtworks Radar Nov. 2026: „Agent instruction bloat“,
+   Caution): Kern ≤ 150 Zeilen, Skill ≤ 300 Zeilen, Beschreibung ≤ 1.536 Zeichen — von
+   `v3/tests/run.sh` erzwungen. Eine neue Regel braucht einen Eval-Fall, der ohne sie scheitert;
+   bei jedem Modellwechsel laufen die Evals erneut, und Regeln ohne messbaren Nutzen fliegen raus.
+9. **Übernommen, was die Community wirklich nutzt** (Stand Dez. 2026, §13): Befragen vor dem
+   Bauen (`klaeren`, nach „grill-me“), Rot-dann-grün (`testing`), systematische Fehlersuche
+   (`diagnose`), Verteilung als Plugin über einen Marketplace, Agent Teams nur optional (`team`).
 
 ## 3. Struktur
 
@@ -39,10 +46,14 @@ agent-rules/
 │   ├── project-AGENTS.md       # Eigenheiten, gesammelte Korrekturen
 │   ├── agent-rules.json        # Beispielkonfiguration (§7)
 │   └── agent-rules.schema.json
-├── skills/                     # alle vier werden in Fahrplan-Schritt 3 gebaut
+├── .claude-plugin/plugin.json  # v3/ ist zugleich ein Claude-Code-Plugin (§8)
+├── skills/
+│   ├── klaeren/                # Befragen vor dem Bauen, eine Frage pro Antwort
 │   ├── plan-and-slice/         # PLAN.md-Format, vertikale Scheiben
-│   ├── testing/                # v2 quality.md inkl. §2a (UI/Playwright), Perf-Messung
+│   ├── diagnose/               # reproduzieren, Hypothesen, Ursache belegen
+│   ├── testing/                # Rot-dann-grün, v2 quality.md inkl. UI und Leistung
 │   ├── deliver/                # Push, Pull Request, Rollback-Notiz
+│   ├── team/                   # Agent Teams, nur auf Wunsch
 │   └── long-task/              # nur auf ausdrücklichen Wunsch: PROGRESS.md-Format
 ├── agents/
 │   └── reviewer.md             # Read, Grep, Glob — keine Shell, kein Schreiben, kein Agent
@@ -189,6 +200,12 @@ Stelle, an der ein Projekt Push oder Pull Request dauerhaft verlangen kann (Kern
 
 ## 8. Verteilung und Ladepfad
 
+Zwei Wege, nicht beide zugleich:
+
+1. **Plugin** (empfohlen für Claude Code): `.claude-plugin/marketplace.json` verweist auf `./v3`; Installation mit `/plugin marketplace add src-dbgr/agent-rules` (mit `#<tag>` versionsfest) und `/plugin install agent-rules@agent-rules`. Es bringt Skills (als `agent-rules:<name>`), `reviewer` und die Hooks aus `v3/hooks/hooks.json`; `session-start.sh --inject-core` spielt den Kern ein, solange die Projekt-`AGENTS.md` ihn nicht enthält. git-Hooks und Projektkonfiguration legt danach `bash v3/install.sh <projekt> --git-only` an.
+2. **Skript:** `install.sh` wie unten — schreibt alles ins Projekt, auch für Werkzeuge ohne Plugins.
+
+
 `install.sh <version>` kopiert Kern, Skills, `reviewer`, git-Hooks und Claude-Code-Hooks ins
 Projekt, legt die git-Hooks unter `.githooks/` ab, setzt `core.hooksPath=.githooks`, ergänzt `tmp/` in `.gitignore`, legt `.agent-rules.json` an,
 falls sie fehlt, trägt die Claude-Code-Hooks in `.claude/settings.json` ein und meldet am Ende, was nicht eingerichtet werden konnte. `rules_version`
@@ -220,55 +237,23 @@ v2.1.277 oder neuer voraus.
 |---------|--------|---------------|
 | 1 ✓ | `git-hooks/`, `guard-git.sh`, `install.sh` (nur Hooks), Tests mit Umgehungsversuchen — erledigt 2026-12-01, 68 Fälle | keine; nützt auch v2-Projekten |
 | 2 (teilw.) | Evals: Runner ✓, 5 validierte Aufgaben ✓ (davon der Incident aus §1 mit headless Messung: Basis > 15 s, Fix Median 464 ms), 28 Einstufungs-Fixtures ✓; offen: v2-Referenzläufe (kosten Tokens, brauchen Claude-Code-CLI) | Schritt 1 |
-| 3 ✓ | Kern, Schema, `reviewer`, alle vier Skills, `session-start.sh`, `stop-check.sh`, `install.sh` vollständig — erledigt 2026-12-03, Tests 95/95 | Schritt 2 |
+| 3 ✓ | Kern, Schema, `reviewer`, Skills, `session-start.sh`, `stop-check.sh`, `install.sh` vollständig — erledigt 2026-12-03, Tests 95/95 | Schritt 2 |
+| 3b ✓ | Best-of-Abgleich (§13): Skills `klaeren`, `diagnose`, `team`; Rot-dann-grün; Plugin und Marketplace; `TaskCompleted`-Hook; Regelbudget als Test; Skill-Auslöse-Evals — erledigt 2026-12-05 | Schritt 3 |
 | 4 | Messung nach §9 | Schritt 3 |
 | 5 | Pilot in einem Projekt, dann übrige Projekte | §9 erfüllt |
 
 ## 11. Revisionen und Konsistenzprüfung
 
-- **Rev. 2–3:** drei unabhängige Reviews (Claude Fable 5.2) — Ergebnisse eingearbeitet.
-- **Rev. 4:** Grund für die wiederkehrenden Widersprüche war, dass Regeln an zwei Stellen
-  standen (Kern und Design) und Ausnahmen einzeln an Regeln hingen. Rev. 4 ändert das:
-  - Agentenregeln stehen nur im Kern; dieses Dokument verweist.
-  - Ausnahmen gibt es nur an einer Stelle: §Nie (keine) und §Nur auf Anordnung (eine Regel).
-  - Freigabe-Token, `researcher`, `doctor`, Basis-Worktree gestrichen.
-  - `stop-check` korrigiert: Inhalts-Hash statt Status-Hash, nur `startup`, kein Basislauf,
-    eigener Fehler lässt durch.
-  - Diff-Basis ist der Start-Commit; Branch-, Commit- und Lieferregel ergänzt; Release und
-    Deployment unter §Nur auf Anordnung.
-  - Der Kern heißt nicht `AGENTS.md` (heute `v3/core/CORE.md`), damit Claude Code ihn in diesem
-    Repo nicht als Unterverzeichnis-`AGENTS.md` lädt.
-- **Rev. 4.5** (fünftes Widerspruchs-Review, 15 Szenarien; **kein Blocker**): neun kleinere
-  Unklarheiten behoben — Fortsetzen schließt Folgenachrichten ein und bestimmt den Branch zuerst;
-  `Freigegeben:` in `PLAN.md` wirkt; nur eigene Dateien committen; blockierte Prüfbefehle gelten
-  als nicht gelaufen; fehlende Branch-Notiz hat eine Rückfallregel; Invarianten ohne `when`
-  laufen immer; „headless“ gestrichen, weil keine Regel davon abhing.
-- **Rev. 4.4** (viertes Widerspruchs-Review, 14 Szenarien; ein Blocker): Bedingung für die
-  Ausgangslage als zwei nummerierte Fälle; „Fortsetzen“, „Dateiänderung“, „nicht gelaufen“,
-  „gescheitert“ und Timeouts definiert; Planfreigabe wird in `PLAN.md` vermerkt; Stop-Hook-
-  Meldungen (gescheitert oder nicht gelaufen) gelten nach einer Dateiänderung im Lauf als
-  Prüfergebnis; der Fehler, den der Auftrag behebt, zählt nie
-  als Ausgangslage.
-- **Rev. 4.3** (drittes Widerspruchs-Review, zwölf Szenarien): Alle drei Blocker betrafen
-  Fortsetzung über Sessions. Lösung: Branch-Notiz unter `.git/agent-rules/branch/` hält
-  Start-Commit und Ausgangslage (lokal, unversioniert, ohne Hooks); Ausgangslage nur bei
-  sauberem Arbeitsbaum und ohne Fortsetzung; Fehler außerhalb des Auftrags werden nicht behoben,
-  sondern führen zu *nicht fertig*; „nicht gelaufen“ als eigener Begriff; „Lauf“ definiert.
-- **Rev. 4.2** (zweites Widerspruchs-Review, zehn Szenarien): Automatische `PROGRESS.md`
-  gestrichen — sie verursachte drei der vier Blocker; Fortsetzung läuft über Arbeitsbranch,
-  Start-Commit (`merge-base`) und `PLAN.md`. Endzustände mit fester Rangfolge; eine Regel für
-  jede Blockade durch Hook oder Berechtigung, blockierte Aktionen gelten als nicht ausgeführt
-  und stehen unter „Offenes“; Begriffe (Scheibe, besteht, Start-Commit) einmal definiert;
-  Review-Befunde haben eine Folge; erster Push eines neuen Branches frei.
-- **Rev. 4.1** (Widerspruchs-Review mit sieben Szenarien): Kern bekommt §Endzustände (fünf
-  definierte Ausgänge) und §Hooks (eine Regel für jede Blockade); „besteht“ und „headless“
-  sind einmal definiert; Branch und Ausgangslage für jede Änderung vor dem ersten Schreiben;
-  `PROGRESS.md` liegt auf dem Arbeitsbranch und trägt den Start-Commit; `guard-git.sh` und Kern
-  decken dieselben Befehle ab; Sub-Agenten prüfen nur mit dem Prüfbefehl ihres Auftrags.
-- **Prüfverfahren:** Jede Direktive des Kerns wurde paarweise gegen alle anderen und gegen
-  §5–§9 geprüft; die Berührungspunkte und ihre Auflösung stehen in
-  [`CONSISTENCY.md`](CONSISTENCY.md). Anschließend ein unabhängiges Review nur auf
-  Widersprüche.
+- **Rev. 2–4.5 (2026-12-01/02):** sieben unabhängige Reviews (Claude Fable 5.2), davon fünf nur
+  auf Widersprüche. Ursache der anfänglichen Widersprüche: Regeln an zwei Stellen und verstreute
+  Ausnahmen. Seitdem stehen Agentenregeln nur im Kern, Ausnahmen nur in „Nie“ und „Nur auf
+  Anordnung“, Begriffe und Endzustände sind einmal definiert, und Fortsetzung über Sessions
+  läuft über die Branch-Notiz. Die letzte Prüfung (15 Szenarien) fand keinen Blocker.
+- **Rev. 4.6 (2026-12-05):** Abgleich mit verbreiteten Regelwerken (§13).
+- **Prüfverfahren:** Jede Direktive des Kerns wird gegen alle anderen und gegen §5–§9 geprüft;
+  Berührungspunkte und Szenarien stehen in [`CONSISTENCY.md`](CONSISTENCY.md), danach folgt ein
+  unabhängiges Review nur auf Widersprüche. Einzelheiten der früheren Revisionen: Git-Historie
+  dieser Datei.
 
 Weiter ungeprüft: Cursor-Verhalten (§5.1), `onFailure` und Versionsangaben aus dem Review (§5.1, §8).
 Diese Prüfung zeigt Widerspruchsfreiheit der Texte, nicht, dass Agenten sie befolgen (§9).
@@ -287,6 +272,21 @@ Entschieden am 2026-12-01:
 Offen:
 
 4. **TLA+-Spezifikation:** archivieren oder streichen?
+
+## 13. Abgleich mit verbreiteten Regelwerken (Dez. 2026)
+
+Stern-Zahlen am 2026-12-05 über die GitHub-API geprüft; Einordnung nach Thoughtworks Technology Radar Vol. 35 (Nov. 2026). Der Radar empfiehlt „Progressive context disclosure“ (Adopt) und warnt vor „instruction bloat“ und „skill cognitive surrender“ (Caution) — umgesetzt als Regelbudget (§2.8) und Hooks statt Prosa.
+
+| Quelle | Was dort gut funktioniert | Übernommen in v3 | Bewusst nicht übernommen |
+|--------|---------------------------|------------------|--------------------------|
+| mattpocock/skills (340k, Radar „Trial“) | kleine, kombinierbare Skills; „grill-me“ (Befragen vor dem Bauen); TDD | `klaeren`, Rot-dann-grün in `testing`, `diagnose` | Issue-Tracker-Setup, Ticket-Skills — projektspezifisch |
+| obra/superpowers (333k) | SessionStart-Hook sorgt für Skill-Nutzung; Brainstorm → Spec → Plan; TDD | Kern per SessionStart im Plugin | Sub-Agenten-Kette je Aufgabe — teuer, durch Modelle überholt (Kritik 2026) |
+| anthropics/skills, Plugin-Marketplace (Radar „Trial“) | offenes Skill-Format, progressive disclosure, Verteilung als Plugin, Skill-Evals | Plugin + Marketplace, Skill-Auslöse-Evals | — |
+| GitHub Spec Kit (154k, „Assess“), OpenSpec (76k) | dauerhafte Spec, Änderung als Vorschlag mit Aufgaben | Abnahme und Grenzen in `PLAN.md` („Geklärt“) | eigene Spec-Verzeichnisse — Kritik: Markdown-Flut, Spec wird ignoriert |
+| BMAD (56k) | Rollen, `evals/` | Evals | Rollenkaskade — „massive overscoping“, entspricht v2 |
+| Claude Code Agent Teams (experimentell) | gemeinsame Aufgabenliste, Hooks `TaskCompleted` u. a. | Skill `team` (nur auf Wunsch), `TaskCompleted` prüft `check` | Teams als Normalfall — laut Doku teuer, ungeeignet für Routine |
+
+Quellen: Repos unter github.com (Namen wie in der Tabelle), https://www.thoughtworks.com/en-us/radar/techniques, https://code.claude.com/docs/en/agent-teams, https://code.claude.com/docs/en/plugins/marketplace-reference.md
 
 ## Quellen
 

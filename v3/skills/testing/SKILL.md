@@ -18,6 +18,18 @@ Netz darunter — scharf, nicht aufgebläht. Übernommen aus v2 `modules/quality
 - **Riskante Umschaltungen** hinter Schalter oder Adapter, damit der Rückweg kein Hotfix ist.
 - **Charakterisierung vor Umbau:** Bei Altcode erst das Verhalten mit wenigen Tests festhalten.
 
+## Rot, dann grün
+
+Für jede Verhaltensänderung und jeden Fehler:
+
+1. Schreibe zuerst den Test, der das neue Verhalten verlangt oder den Fehler zeigt.
+2. Führe ihn aus und sieh ihn **rot** — aus dem erwarteten Grund, nicht wegen eines Tippfehlers.
+3. Schreibe den kleinsten Code, der ihn grün macht. Dann aufräumen, Test bleibt grün.
+4. Ein Test, den du nie rot gesehen hast, belegt nichts.
+
+Wo das nicht geht (Oberfläche ohne Testbarkeit, Prototyp), sag es im Bericht und nenne, wie
+du stattdessen geprüft hast.
+
 ## Was getestet werden muss
 
 | Ebene | Zweck | Wann |

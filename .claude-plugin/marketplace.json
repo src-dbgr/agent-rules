@@ -1,0 +1,11 @@
+{
+  "name": "agent-rules",
+  "owner": { "name": "agent-rules contributors" },
+  "plugins": [
+    {
+      "name": "agent-rules",
+      "source": "./v3",
+      "description": "agent-rules v3 (Vorschau): Kern, Skills, reviewer und Hooks als Claude-Code-Plugin."
+    }
+  ]
+}

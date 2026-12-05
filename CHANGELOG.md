@@ -21,6 +21,11 @@ Versions-Bump; v3 bekommt bei seiner Freigabe eine eigene Version 3.0.0.
 - `v3/templates/`: Schema und Beispiel für die Projektdatei .agent-rules.json.
 - `v3/install.sh` (auch `--hooks-only`), `v3/tests/run.sh`, `v3/evals/` (Runner, Einstufungs-Fälle).
 - CI führt die v3-Tests aus und prüft das Schema.
+- Skills `klaeren` (Befragen vor dem Bauen), `diagnose` (Fehler eingrenzen) und `team` (Agent Teams, nur auf Wunsch); `testing` verlangt Rot-dann-grün.
+- v3 als Claude-Code-Plugin (`v3/.claude-plugin/plugin.json`, `v3/hooks/hooks.json`) mit Marketplace im Repo-Wurzelverzeichnis; `session-start.sh --inject-core` spielt den Kern ein.
+- `TaskCompleted`-Hook für Agent Teams; `install.sh --git-only`.
+- Regelbudget als Test (Kern ≤ 150 Zeilen, Skills ≤ 300 Zeilen) und Skill-Auslöse-Evals (`v3/evals/run.sh skills`).
+- `docs/v3/DESIGN.md` §13: Abgleich mit verbreiteten Regelwerken (Dez. 2026).
 
 ### Changed
 - `manifest.json`: `v3/**` ist aus dem v2-Prüfumfang ausgenommen.

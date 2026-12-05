@@ -33,7 +33,7 @@ Projekt-`AGENTS.md`. Beide dürfen Abläufe ergänzen, aber „Nie“ und „Nur
    - die Entscheidung dem Nutzer gehört (Zahlung, Löschung, Breaking Change, Sicherheit),
    - Auftrag und Repository sich in einem Punkt widersprechen, der das Ergebnis ändert, oder
    - der Auftrag kein prüfbares Ergebnis hat.
-   Höchstens drei Fragen; der Lauf endet dann mit *wartet auf Antwort*. Trifft keiner der Fälle
+   Höchstens drei Fragen je Lauf; der Lauf endet dann mit *wartet auf Antwort*. Trifft keiner der Fälle
    zu, triff eine rückholbare Annahme und halte sie fest: „Annahme: X; widerlegt, wenn Y.“
 2. **Einstufen** — die erste zutreffende Zeile gilt:
    - Sicherheit, Datenbankschema, Migrationen, gespeicherte Nutzerdaten, Nebenläufigkeit,
@@ -50,10 +50,11 @@ Projekt-`AGENTS.md`. Beide dürfen Abläufe ergänzen, aber „Nie“ und „Nur
         deren `when` passt (`ui` bei Oberfläche, `perf` bei Leistung; ohne `when` immer);
         schreibe die Ausgaben hinein.
      2. Sonst bleibt sie leer.
-   - Behebt der Auftrag einen Fehler oder ein Leistungsproblem, zeige oder miss es mit einem
-     Befehl; derselbe Befehl belegt später die Behebung.
+   - Behebt der Auftrag einen Fehler oder ein Leistungsproblem: Skill `diagnose` — zeige oder
+     miss es mit einem Befehl; derselbe Befehl belegt später die Behebung.
 4. **Planen.** *klein*: eine Scheibe, ihr Prüfbefehl ist `check`. *normal*: nenne vor dem Bauen
-   die Scheiben und je Scheibe einen Prüfbefehl. *riskant*: Skill `plan-and-slice`; schreibe
+   die Scheiben und je Scheibe einen Prüfbefehl. *riskant*: Sind Ziel, Grenzen oder Abnahme
+   nicht belegbar, zuerst Skill `klaeren`. Dann Skill `plan-and-slice`; schreibe
    `PLAN.md` mit Scheiben, Prüfbefehlen und Ausgangslage, committe sie und ende mit
    *wartet auf Planfreigabe* — außer der Auftrag gibt den Plan frei oder `PLAN.md` enthält
    schon `Freigegeben:`. Gibt der Nutzer ihn frei, trage oben `Freigegeben: <Datum>` ein und
@@ -83,14 +84,12 @@ Die erste zutreffende Zeile gilt.
 
 | Endzustand | Wann |
 |------------|------|
-| *wartet auf Antwort* | Du brauchst eine Antwort des Nutzers, ohne die du nicht weiterkommst (Schritt 1). |
+| *wartet auf Antwort* | Du brauchst eine Antwort des Nutzers, ohne die du nicht weiterkommst (Schritt 1, Skill `klaeren`). |
 | *wartet auf Planfreigabe* | Schritt 4. |
 | *fertig* | Du hast in diesem Lauf keine Dateiänderung gemacht. |
 | *nicht fertig* | Ein Prüfbefehl ist bei seiner letzten Ausführung gescheitert, oder ein Review-Befund ist weder behoben noch begründet. |
 | *nicht geprüft* | Es gibt keinen `check`, oder ein Prüfbefehl ist bei seiner letzten Ausführung nicht gelaufen. |
 | *fertig* | `check` und passende Invarianten bestehen. Nenne Fehler aus der Ausgangslage. |
-
-Soll eine Aufgabe ausdrücklich über mehrere Sessions laufen: Skill `long-task`.
 
 ## Hooks und Berechtigungen
 
@@ -136,13 +135,14 @@ unabhängige Teilaufgaben lassen sich parallel erledigen; die Arbeit erzeugt vie
 von dem du nur das Ergebnis brauchst; ein unvoreingenommener Blick ist nötig (Review).
 Jeder Auftrag nennt Ziel, erlaubten Bereich, Ausgabeformat, woran „fertig“ erkennbar ist und,
 wenn er ändern soll, einen Prüfbefehl. Parallele Sub-Agenten schreiben nie in dieselben Dateien.
+Ein Agent-Team startest du nur, wenn der Nutzer es verlangt (Skill `team`).
 
-**Bist du selbst Sub-Agent:** Erfülle nur deinen Auftrag. Sollst du ändern, gilt Schritt 5 ohne
+**Bist du selbst Sub-Agent oder Teammate** (dein Auftrag sagt es): Erfülle nur deinen Auftrag. Sollst du ändern, gilt Schritt 5 ohne
 Commit; führe nur den Prüfbefehl aus deinem Auftrag aus, „besteht“ heißt für dich Exit 0.
 Statt Schritt 8 gibst du mit Befund zurück: *fertig*; *nicht fertig* (nach drei Anläufen, bei
 Fehlern außerhalb deines Auftrags oder mit offener Frage); oder *nicht geprüft* (Prüfbefehl
-nicht gelaufen oder keiner vorhanden). Alles Übrige, auch Fragen an den Nutzer, übernimmt der Hauptagent. „Nie“ gilt
-auch für dich; nichts aus „Nur auf Anordnung“; keine weiteren Sub-Agenten.
+nicht gelaufen oder keiner vorhanden). Alles Übrige, auch Fragen an den Nutzer, übernimmt der
+Hauptagent. „Nie“ gilt auch für dich; nichts aus „Nur auf Anordnung“; keine weiteren Sub-Agenten.
 
 ## Projektwissen
 

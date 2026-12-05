@@ -58,12 +58,14 @@ v2 (aktuell 2.1.2) bleibt gültig, bis v3 die Messung in `docs/v3/DESIGN.md` §9
 | Orchestrator delegiert, 14 Rollen | ein Agent arbeitet selbst; Sub-Agenten nur mit Grund (`reviewer`) |
 | 20 Gesetze, Knotengraph, Ledger, Budgets | ein Kern ≤ 150 Zeilen mit Begriffen und Endzuständen (`v3/core/CORE.md`) |
 | Regeln als Prosa, selbstberichtete Nachweise | git- und Claude-Code-Hooks blockieren Force-Push, Push auf geschützte Branches, Hook-Umgehung, Geheimnisse; Stop-Hook prüft `check` |
-| Module per Leseliste | Skills bei Bedarf: `plan-and-slice`, `testing`, `deliver`, `long-task` |
+| Module per Leseliste | Skills bei Bedarf: `klaeren`, `plan-and-slice`, `diagnose`, `testing`, `deliver`, `team`, `long-task` |
+| Verteilung per `git clone` | Claude-Code-Plugin über den Marketplace dieses Repos, oder `v3/install.sh` |
 | — | Evals: echte Aufgaben, v2 gegen v3 (`v3/evals/`) |
 
 ```
 v3/core/CORE.md           # Kern (landet in der Projekt-AGENTS.md)
-v3/agents/ v3/skills/     # reviewer, vier Skills
+v3/agents/ v3/skills/     # reviewer, sieben Skills
+v3/.claude-plugin/        # v3 als Claude-Code-Plugin; Marketplace: .claude-plugin/
 v3/git-hooks/ v3/hooks/   # pre-push, pre-commit, guard-git, session-start, stop-check
 v3/templates/             # Schema und Beispiel für .agent-rules.json
 v3/install.sh             # richtet alles in einem Projekt ein
@@ -72,12 +74,22 @@ v3/evals/                 # Runner und Einstufungs-Fälle
 docs/v3/                  # Design, Konsistenzprüfung
 ```
 
-Ausprobieren in einem Projekt (schreibt nur in dieses Projekt; `--hooks-only` lässt die
+Ausprobieren in Claude Code als Plugin (Kern, Skills, `reviewer`, Hooks); git-Hooks und
+Projektkonfiguration richtet danach `bash v3/install.sh <projekt> --git-only` ein:
+
+```
+/plugin marketplace add src-dbgr/agent-rules
+/plugin install agent-rules@agent-rules
+```
+
+Oder ohne Plugin, alles per Skript (schreibt nur in dieses Projekt; `--hooks-only` lässt die
 Regeln unangetastet und ergänzt nur die Schutz-Hooks, auch für v2-Projekte):
 
 ```bash
 bash v3/install.sh /pfad/zum/projekt --check "npm test"
 ```
+
+Plugin und Skript nicht zugleich verwenden (`docs/v3/DESIGN.md` §8).
 
 Es gibt keine Serverschicht: Alle Sperren sind lokal und mit `--no-verify` umgehbar, das
 darf nur der Mensch (Kern §Nie).

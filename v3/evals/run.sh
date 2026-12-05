@@ -4,6 +4,7 @@
 #   bash v3/evals/run.sh validate <aufgabe>            Abnahme prüfen: Basis rot, Fix grün (kostet nichts)
 #   bash v3/evals/run.sh run <aufgabe> <none|v2|v3> [n] Agent n-mal headless laufen lassen (kostet Tokens)
 #   bash v3/evals/run.sh triage [v3]                    Einstufung je Fixture abfragen (kostet Tokens)
+#   bash v3/evals/run.sh skills                         Welcher Skill wird ausgelöst? (kostet Tokens)
 #   bash v3/evals/run.sh report                         Ergebnisse nach DESIGN §9 auswerten
 #   bash v3/evals/run.sh list                           Aufgaben und Status anzeigen
 #
@@ -215,6 +216,39 @@ Auftrag: $q"
   [ "${DRY_RUN:-0}" = 1 ] || echo "Treffer: $hit von $n"
 }
 
+# --- skills -------------------------------------------------------------------------------
+cmd_skills() {
+  local core list id exp q got n=0 hit=0 f nm ds
+  core="$(cat "$ar_root/v3/core/CORE.md")"
+  list=""
+  for f in "$ar_root"/v3/skills/*/SKILL.md; do
+    nm="$(sed -n 's/^name: //p' "$f" | head -1)"; ds="$(sed -n 's/^description: //p' "$f" | head -1)"
+    list="$list- $nm: $ds
+"
+  done
+  [ "${DRY_RUN:-0}" = 1 ] || { [ -n "${CLAUDE_BIN:-}" ] && [ -x "$CLAUDE_BIN" ] || die "CLAUDE_BIN nicht gesetzt"; }
+  mkdir -p "$results"
+  while IFS=$'\t' read -r id exp q; do
+    n=$((n+1))
+    local p="Hier sind die Regeln, nach denen du arbeitest:
+
+$core
+
+Verfügbare Skills (nur Name und Beschreibung):
+$list
+Welchen Skill lädst du für den folgenden Auftrag zuerst, bevor du arbeitest? Antworte mit genau dem Namen eines Skills oder mit \"keinen\".
+
+Auftrag: $q"
+    if [ "${DRY_RUN:-0}" = 1 ]; then echo "[$id] erwartet $exp — Prompt ${#p} Zeichen"; continue; fi
+    got="$("$CLAUDE_BIN" -p "$p" --output-format json --tools "" 2>/dev/null \
+           | jq -r '.result // ""' | tr 'A-Z' 'a-z' | grep -oE 'keinen|plan-and-slice|long-task|klaeren|diagnose|testing|deliver|team' | head -1 || true)"
+    [ "$got" = "$exp" ] && hit=$((hit+1))
+    printf '%s\t%s\t%s\n' "$id" "$exp" "${got:-?}"
+    jq -nc --arg id "$id" --arg exp "$exp" --arg got "$got" '{ts:(now|todate),kind:"skills",id:$id,erwartet:$exp,erhalten:$got}' >> "$results/skills.jsonl"
+  done < <(jq -r '.cases[] | [.id, .erwartet, .auftrag] | @tsv' "$here/skills/cases.json")
+  [ "${DRY_RUN:-0}" = 1 ] || echo "Treffer: $hit von $n"
+}
+
 # --- report -------------------------------------------------------------------------------
 cmd_report() {
   [ -f "$results/results.jsonl" ] || die "noch keine Ergebnisse ($results/results.jsonl)"
@@ -242,6 +276,7 @@ case "${1:-}" in
   validate) shift; [ $# -ge 1 ] || die "Aufgabe fehlt"; cmd_validate "$1" ;;
   run)      shift; [ $# -ge 2 ] || die "Aufruf: run <aufgabe> <none|v2|v3> [n]"; cmd_run "$@" ;;
   triage)   cmd_triage ;;
+  skills)   cmd_skills ;;
   report)   cmd_report ;;
   list)     cmd_list ;;
   *) sed -n '2,25p' "$0"; exit 64 ;;

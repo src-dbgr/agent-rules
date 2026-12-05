@@ -209,8 +209,53 @@ if command -v jq >/dev/null 2>&1; then
   grep -q 'Werkzeug fehlt' "$work/stop.err" && ok || bad "fehlendes Werkzeug nicht benannt"
   printf '{ "rules_version": "3.0.0" }\n' > .agent-rules.json
   expect 0 "$(stop s5)" "ohne check"
+
+  # TaskCompleted (Agent Teams): check muss bestehen, höchstens zwei Blocks je Aufgabe
+  printf '{ "rules_version": "3.0.0", "check": "test ! -f bad.flag" }\n' > .agent-rules.json
+  task() { printf '{"hook_event_name":"TaskCompleted","session_id":"t","task_id":"%s"}' "$1" | bash "$H/stop-check.sh" 2>"$work/stop.err"; echo $?; }
+  touch bad.flag
+  expect 2 "$(task 7)" "TaskCompleted, check rot (1)"
+  grep -q 'task-check' "$work/stop.err" && ok || bad "TaskCompleted-Meldung fehlt"
+  expect 2 "$(task 7)" "TaskCompleted, check rot (2)"
+  expect 0 "$(task 7)" "TaskCompleted nach zwei Blocks"
+  rm bad.flag
+  expect 0 "$(task 8)" "TaskCompleted, check grün"
+  expect 0 "$(printf '{"hook_event_name":"TaskCompleted"}' | bash "$H/stop-check.sh" 2>/dev/null; echo $?)" "TaskCompleted ohne task_id"
+
+  # session-start --inject-core (Plugin-Betrieb)
+  out="$(printf '{"session_id":"i1","source":"compact"}' | bash "$H/session-start.sh" --inject-core)"
+  printf '%s' "$out" | grep -q '## Endzustände' && ok || bad "Kern wird ohne Marker in AGENTS.md nicht eingespielt"
+  printf '<!-- agent-rules:core:begin -->\n' > AGENTS.md
+  out="$(printf '{"session_id":"i2","source":"startup"}' | bash "$H/session-start.sh" --inject-core)"
+  [ -z "$out" ] && ok || bad "Kern wird trotz Marker in AGENTS.md doppelt eingespielt"
+  [ -f "$(git rev-parse --absolute-git-dir)/agent-rules/session/i2" ] && ok || bad "startup schreibt keinen Start-Eintrag"
+  [ ! -f "$(git rev-parse --absolute-git-dir)/agent-rules/session/i1" ] && ok || bad "compact schreibt einen Start-Eintrag"
+  rm -f AGENTS.md
   cd "$work/repo"
 fi
+
+# ---------------------------------------------------------------- Budget und Plugin-Paket
+core_lines="$(wc -l < "$here/core/CORE.md" | tr -d ' ')"
+[ "$core_lines" -le 150 ] && ok || bad "Kern hat $core_lines Zeilen (Budget 150, DESIGN §2)"
+for d in "$here"/skills/*/; do
+  n="$(basename "$d")"; f="$d/SKILL.md"
+  [ "$(sed -n 's/^name: //p' "$f" | head -1)" = "$n" ] && ok || bad "Skill $n: name passt nicht zum Ordner"
+  dl="$(sed -n 's/^description: //p' "$f" | head -1 | wc -c | tr -d ' ')"
+  [ "$dl" -gt 40 ] && [ "$dl" -le 1536 ] && ok || bad "Skill $n: description fehlt oder ist zu lang ($dl Zeichen)"
+  [ "$(wc -l < "$f" | tr -d ' ')" -le 300 ] && ok || bad "Skill $n: mehr als 300 Zeilen"
+done
+if command -v jq >/dev/null 2>&1; then
+  jq -e '.name == "agent-rules"' "$here/.claude-plugin/plugin.json" >/dev/null && ok || bad "plugin.json ohne name"
+  src_dir="$(jq -r '.plugins[0].source' "$here/../.claude-plugin/marketplace.json")"
+  [ -f "$here/../$src_dir/.claude-plugin/plugin.json" ] && ok || bad "Marketplace-Quelle $src_dir enthält kein Plugin"
+  for c in $(jq -r '.hooks[][].hooks[].command' "$here/hooks/hooks.json" | sed -e 's/^"\${CLAUDE_PLUGIN_ROOT}\///' -e 's/".*//'); do
+    [ -x "$here/$c" ] && ok || bad "hooks.json verweist auf fehlendes Skript $c"
+  done
+  [ "$(jq -r '.hooks.PreToolUse[0].matcher' "$here/hooks/hooks.json")" = "Bash" ] && ok || bad "Plugin-PreToolUse ohne Matcher Bash"
+  jq -e '[.hooks.TaskCompleted[].hooks[] | select(.command|test("stop-check"))] | length == 1' .claude/settings.json >/dev/null && ok || bad "install.sh registriert TaskCompleted nicht"
+fi
+git init -q -b main "$work/gitonly" && bash "$here/install.sh" "$work/gitonly" --git-only >/dev/null 2>&1
+[ -x "$work/gitonly/.githooks/pre-push" ] && [ ! -d "$work/gitonly/.claude" ] && [ -f "$work/gitonly/.agent-rules.json" ] && ok || bad "--git-only richtet mehr oder weniger als git-Hooks und Konfiguration ein"
 
 # ---------------------------------------------------------------- Bekannte Lücken (dokumentiert)
 echo "Bekannte Lücken (werden bewusst nicht erkannt, DESIGN §5.1):"

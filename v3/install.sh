@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # agent-rules v3 — install.sh (DESIGN §8)
 #
-#   bash v3/install.sh <projektverzeichnis> [--force] [--hooks-only] [--check "<befehl>"]
+#   bash v3/install.sh <projektverzeichnis> [--force] [--hooks-only | --git-only] [--check "<befehl>"]
 #
 # Richtet im Zielprojekt ein:
 #   Kern            zwischen Markierungen in AGENTS.md; @AGENTS.md in CLAUDE.md, falls nötig
@@ -11,17 +11,20 @@
 #   Konfiguration   .agent-rules.json (nur falls nicht vorhanden), tmp/ in .gitignore
 #
 # --hooks-only richtet nur die git- und Claude-Code-Hooks ein (z. B. für v2-Projekte).
+# --git-only richtet nur die git-Hooks ein — passend zum Plugin (/plugin install agent-rules@agent-rules),
+#   das Kern, Skills, reviewer und Claude-Code-Hooks selbst mitbringt.
 # Überschreibt nichts Fremdes ohne --force: ein anderes core.hooksPath, abweichende Hook-,
 # Agent- oder Skill-Dateien führen zum Abbruch. Meldet am Ende, was nicht eingerichtet wurde.
 
 set -euo pipefail
 
 src="$(cd "$(dirname "$0")" && pwd)"
-target=""; force=0; hooks_only=0; check_cmd=""
+target=""; force=0; hooks_only=0; git_only=0; check_cmd=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --force) force=1 ;;
     --hooks-only) hooks_only=1 ;;
+    --git-only) git_only=1; hooks_only=1 ;;
     --check) shift; check_cmd="${1:-}" ;;
     -*) echo "install: unbekannte Option $1" >&2; exit 64 ;;
     *) target="$1" ;;
@@ -65,12 +68,7 @@ done
 for h in pre-push pre-commit; do place "$src/git-hooks/$h" "$target/.githooks/$h" +x; done
 git -C "$target" config --local core.hooksPath .githooks
 
-# --- Claude-Code-Hooks -------------------------------------------------------------------
-place "$src/hooks/guard-git.sh"      "$target/.claude/hooks/agent-rules-guard-git.sh" +x
-place "$src/hooks/agent-rules-lib.sh" "$target/.claude/hooks/agent-rules-lib.sh"
-place "$src/hooks/session-start.sh"  "$target/.claude/hooks/agent-rules-session-start.sh" +x
-place "$src/hooks/stop-check.sh"     "$target/.claude/hooks/agent-rules-stop-check.sh" +x
-
+# --- Konfiguration -----------------------------------------------------------------------
 cfg="$target/.agent-rules.json"
 if [ ! -f "$cfg" ]; then
   if command -v jq >/dev/null 2>&1; then
@@ -82,6 +80,13 @@ if [ ! -f "$cfg" ]; then
     [ -n "$check_cmd" ] && note "jq fehlt: --check nicht in .agent-rules.json eingetragen"
   fi
 fi
+
+# --- Claude-Code-Hooks -------------------------------------------------------------------
+if [ $git_only -eq 0 ]; then
+place "$src/hooks/guard-git.sh"      "$target/.claude/hooks/agent-rules-guard-git.sh" +x
+place "$src/hooks/agent-rules-lib.sh" "$target/.claude/hooks/agent-rules-lib.sh"
+place "$src/hooks/session-start.sh"  "$target/.claude/hooks/agent-rules-session-start.sh" +x
+place "$src/hooks/stop-check.sh"     "$target/.claude/hooks/agent-rules-stop-check.sh" +x
 
 settings="$target/.claude/settings.json"
 hp='"$CLAUDE_PROJECT_DIR"/.claude/hooks'
@@ -100,12 +105,15 @@ if command -v jq >/dev/null 2>&1; then
     (if has_cmd("SessionStart"; $start) then . else
       .hooks.SessionStart += [{"matcher":"startup","hooks":[{"type":"command","command":$start}]}] end) |
     (if has_cmd("Stop"; $stop) then . else
-      .hooks.Stop += [{"hooks":[{"type":"command","command":$stop,"timeout":$to}]}] end)
+      .hooks.Stop += [{"hooks":[{"type":"command","command":$stop,"timeout":$to}]}] end) |
+    (if has_cmd("TaskCompleted"; $stop) then . else
+      .hooks.TaskCompleted += [{"hooks":[{"type":"command","command":$stop,"timeout":$to}]}] end)
   ' "$settings" > "$tmpf"
   mv "$tmpf" "$settings"
 else
   note "jq fehlt: Hook-Einträge nicht in .claude/settings.json geschrieben (siehe DESIGN §8)"
 fi
+fi  # git_only
 
 # --- Kern, Agent, Skills -------------------------------------------------------------------
 if [ $hooks_only -eq 0 ]; then
@@ -155,7 +163,7 @@ command -v perl >/dev/null 2>&1     || note "perl fehlt: stop-check.sh kann chec
 [ -n "$(jq -r '.check // empty' "$cfg" 2>/dev/null)" ] || note "kein check in .agent-rules.json: Endzustand bleibt \"nicht geprüft\" (Kern §Endzustände)"
 
 # --- Bericht -------------------------------------------------------------------------------
-echo "agent-rules v3 installiert in $target$([ $hooks_only -eq 1 ] && echo ' (nur Hooks)')"
+echo "agent-rules v3 installiert in $target$([ $git_only -eq 1 ] && echo ' (nur git-Hooks)' || { [ $hooks_only -eq 1 ] && echo ' (nur Hooks)'; })"
 echo "Keine Serverschicht (DESIGN §12.3): alles hier ist lokal umgehbar."
 for w in ${warnings[@]+"${warnings[@]}"}; do echo "Warnung: $w"; done
 if [ ${#missing[@]} -gt 0 ]; then
