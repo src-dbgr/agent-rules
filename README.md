@@ -4,7 +4,7 @@ Lean rules for AI coding agents (Claude Code first): one short core with defined
 skills on demand, and enforcement through git and Claude Code hooks instead of prose — measured
 against real tasks before it is rolled out.
 
-> **Status:** v3 is a preview. It becomes the normative version once it passes the evals in
+> **Status:** v3 (3.0.0-preview.1) is a preview. It becomes the normative version once it passes the evals in
 > `docs/v3/DESIGN.md` §9; until then the legacy v2 rule book (below) stays in force.
 
 ## Install

@@ -8,7 +8,7 @@ Das Regelwerk verlangt für jede Änderung eine **bewusste Versionserhöhung**
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/);
 Versionierung semantisch (MAJOR.MINOR.PATCH) auf das Gesetzbuch als Ganzes.
 
-## Unreleased — v3 preview (v2.1.2 stays normative)
+## v3 3.0.0-preview.1 — 2026-12-05 (preview; v2.1.2 stays normative)
 
 Does not affect lawbook v2 (normative texts, schemas, configuration unchanged), hence no
 version bump; v3 gets its own version 3.0.0 on approval.
