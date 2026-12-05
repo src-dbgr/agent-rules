@@ -81,7 +81,8 @@ check_segment() {
   local w
   # Respect quotes (xargs); with unbalanced quotes fall back to a simple split on whitespace
   local toks
-  if toks="$(printf '%s' "$seg" | xargs -n1 printf '%s\n' 2>/dev/null)"; then
+  # The shell's own printf prints every argument verbatim ("--" included) on Linux and macOS.
+  if toks="$(printf '%s' "$seg" | xargs sh -c 'for a do printf "%s\n" "$a"; done' sh 2>/dev/null)"; then
     while IFS= read -r w; do t+=("$w"); done <<< "$toks"
   else
     for w in $seg; do t+=("$(printf '%s' "$w" | tr -d "\"'")"); done
