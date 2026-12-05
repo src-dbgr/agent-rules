@@ -1,18 +1,15 @@
 # agent-rules
 
-Executable ruleset for multi-agent software work. One core file (`AGENTS.md`)
-is mandatory; modules and role cards load on demand under a counted context
-budget. A gate passes only with an executed proof. SKIP (exit 2) is never PASS.
+Rules for AI coding agents. Two generations live in this repository:
 
-Current version **2.1.2** (model policy 1.8.0). Since **2.1.0**: a one-page
-program design before production code, vertical slices with a check command
-each, and human plan review only on elevated feature work. State schema stays `2.0.0`.
-
-The normative German text below is unchanged. Read `AGENTS.md` next.
-
-**v3 preview** (not normative yet): a single agent by default, one short core with defined
-end states, enforcement through git and Claude Code hooks instead of prose, and evals that
-must show v3 is at least as good as v2 before it replaces it. See `v3/` and `docs/v3/DESIGN.md`.
+- **v2 (normative, current 2.1.2, model policy 1.8.0):** an executable rule book for multi-agent
+  software work. One core file (`AGENTS.md`) is mandatory; modules and role cards load on demand
+  under a counted context budget. A gate passes only with an executed proof; SKIP (exit 2) is
+  never PASS. The v2 rule text (`AGENTS.md`, `modules/`, `roles/`) is written in German.
+- **v3 (preview, not yet normative):** a single agent by default, one short core with defined end
+  states, enforcement through git and Claude Code hooks instead of prose, skills on demand, and
+  evals that must show v3 is at least as good as v2 before it replaces it. Everything in v3 is
+  English. See `v3/` and `docs/v3/DESIGN.md`.
 
 ```bash
 git clone https://github.com/src-dbgr/agent-rules.git
@@ -22,32 +19,56 @@ bash scripts/check-triage.sh
 bash scripts/verify-proofs.sh
 ```
 
-## Deutsch — Gesetzbuch
+## v2 — rule book
 
 > **Version:** 2.1.2  
-> **Status:** Verbindlich (normativ)
+> **Status:** binding (normative)
 
-Verfassung für Multi-Agenten-Arbeit: Hierarchie, Triage, Delegation, DoD mit
-ausführbaren Nachweisen. **v2** ist eine Kontext-Diät gegenüber v1.3.x.
+A constitution for multi-agent work: hierarchy, triage, delegation, definition of done with
+executable proofs. **v2** is a context diet compared with v1.3.x.
 
-## Was v2 ändert (Kern)
+### What v2 changed
 
-| Problem v1 | Lösung v2 |
-|------------|-----------|
-| Bootstrap ~2000 Zeilen / Agent | Nur `AGENTS.md` ≤200 Zeilen; Rest on-demand |
-| 3 Tracks, zwei Scorings | 6 Klassen + 9 Flags, ein Verfahren |
-| Handover-/Runtime-Müll | Retention + GC (`scripts/gc-sweep.sh`) |
-| Branches bleiben liegen | Report + Dry-Run (`scripts/branch-hygiene.sh`) |
-| SKIP zählte als PASS | Exit 2 = nicht nachgewiesen |
+| Problem in v1 | Solution in v2 |
+|---------------|----------------|
+| Bootstrap ~2,000 lines per agent | Only `AGENTS.md` ≤ 200 lines; the rest on demand |
+| 3 tracks, two scorings | 6 classes + 9 flags, one procedure |
+| Handover and runtime clutter | Retention + GC (`scripts/gc-sweep.sh`) |
+| Branches pile up | Report + dry run (`scripts/branch-hygiene.sh`) |
+| SKIP counted as PASS | Exit 2 = not proven |
 
-## Was 2.1.0 ergänzt
+### What 2.1.0 added
 
 | 2.0.1 | 2.1.0 |
 |-------|-------|
-| Produktionscode kann sofort starten | Ein-Seiten-Plan zuerst; ohne bestandenen Plan kein Produktionscode |
-| Kein Halt am Plan | Halt nur bei Feature plus Sicherheit, Architektur, Nebenläufigkeit, Daten oder Unumkehrbarkeit |
-| Umsetzung als ein Block | Vertikale Scheiben; je Scheibe ein ausgeführtes Prüfkommando |
-| 10 Tool-Calls, 120 000 Bytes Lesen | 20 Calls je Agent, 250 000 Bytes, eigener Recherche-Zuschlag |
+| Production code could start at once | One-page plan first; no production code without a passed plan |
+| No stop at the plan | Stop only for features plus security, architecture, concurrency, data or irreversibility |
+| Implementation as one block | Vertical slices; one executed check command per slice |
+| 10 tool calls, 120,000 bytes read | 20 calls per agent, 250,000 bytes, extra research allowance |
+
+### Quick start
+
+1. Read **`AGENTS.md`** (the only mandatory reading).
+2. Triage: set class + flags.
+3. Reading list: `bash scripts/context-budget.sh --reading-list --class <k> --node <n> --role <r>`
+4. Delegate with `templates/handover.md`.
+5. Check: `bash scripts/lint-lawbook.sh --all --strict`
+
+Migration from v1: [`docs/migration-v1-to-v2.md`](docs/migration-v1-to-v2.md).  
+Copy-paste prompt: [`prompts/project-bootstrap-prompt.md`](prompts/project-bootstrap-prompt.md).
+
+### Use in a target project
+
+```bash
+git clone https://github.com/src-dbgr/agent-rules.git .agent-rules
+```
+
+Add `runtime/` and `.agent-rules/` to `.gitignore`. Runtime data is ephemeral.
+
+### Laws (short)
+
+20 named IDs (`LAW-HIERARCHY` … `LAW-OPS`) — table in `AGENTS.md`.
+Details only in the referenced modules (single source of truth).
 
 ## v3 — preview (not yet normative)
 
@@ -94,51 +115,24 @@ Do not use plugin and script at the same time (`docs/v3/DESIGN.md` §8).
 There is no server layer: all locks are local and can be bypassed with `--no-verify`; only
 the human may do that (core "Never").
 
-## Schnellstart
-
-1. Lies **`AGENTS.md`** (einzige Pflichtlektüre).
-2. Triage: Klasse + Flags setzen.
-3. Leseliste: `bash scripts/context-budget.sh --reading-list --class <k> --node <n> --role <r>`
-4. Delegieren mit `templates/handover.md`.
-5. Prüfen: `bash scripts/lint-lawbook.sh --all --strict`
-
-Migration von v1: [`docs/migration-v1-to-v2.md`](docs/migration-v1-to-v2.md).  
-Copy-paste Prompt: [`prompts/project-bootstrap-prompt.md`](prompts/project-bootstrap-prompt.md).
-
-## Struktur
+## Structure
 
 ```
-AGENTS.md                 # Kern (Pflicht)
-modules/                  # On-demand (workflow, triage, context, lifecycle, …)
-roles/                    # Eine Karte je Rolle
+AGENTS.md                 # v2 core (mandatory)
+modules/                  # v2, on demand (workflow, triage, context, lifecycle, …)
+roles/                    # v2, one card per role
 config/policy-defaults.json
-manifest.json             # Struktur-SSoT + Leselisten
-schemas/                  # State, Handover, Manifest, Policy
-scripts/                  # lint, triage, gc, budget, branch-hygiene, …
+manifest.json             # v2 structure single source of truth + reading lists
+schemas/                  # state, handover, manifest, policy
+scripts/                  # lint, triage, gc, budget, branch hygiene, …
 templates/handover.md
 docs/migration-v1-to-v2.md
 docs/v3/                  # v3 preview: design, consistency check (not normative)
 v3/                       # v3 preview: core, hooks, skills, installer, tests, evals
 ```
 
-Alte Top-Level-Dateien (`workflow-cfg.md`, …) sind **Stubs** mit Verweis.
+Old top-level files (`workflow-cfg.md`, …) are **stubs** with a pointer.
 
-## Konsum im Zielprojekt
+## License
 
-```bash
-git clone https://github.com/src-dbgr/agent-rules.git .agent-rules
-```
-
-`runtime/` und `.agent-rules/` gitignorieren. Runtime ist ephemer.
-
-v3 preview instead of a clone: `bash v3/install.sh <project>` from this repo (see above); only the
-protective hooks for a v2 project: `bash v3/install.sh <project> --hooks-only`.
-
-## Gesetze (Kurz)
-
-20 benannte IDs (`LAW-HIERARCHY` … `LAW-OPS`) — Tabelle in `AGENTS.md`.
-Details nur in den genannten Modulen (Single Source of Truth).
-
-## Lizenz
-
-MIT — siehe `LICENSE`. Änderungen brauchen Versions-Bump und `CHANGELOG.md`.
+MIT — see `LICENSE`. Changes to the v2 rule book need a version bump and a `CHANGELOG.md` entry.
