@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# agent-rules v3 — pre-commit (DESIGN §5.1, core "Never": Geheimnisse)
+# agent-rules v3 — pre-commit (DESIGN §5.1, core "Never": secrets)
 #
-# Scannt die gestagten Änderungen mit gitleaks. Fehlt gitleaks, wird blockiert:
-# ein nicht gelaufener Scan ist kein bestandener Scan.
+# Scans the staged changes with gitleaks. If gitleaks is missing, the commit is blocked:
+# a scan that did not run is not a passed scan.
 
 set -u
 fail() { printf 'agent-rules pre-commit: %s\n' "$*" >&2; exit 1; }
@@ -11,7 +11,7 @@ trap 'fail "internal error at line $LINENO — commit blocked to be safe"' ERR
 command -v gitleaks >/dev/null 2>&1 \
   || fail "gitleaks missing — commit blocked. Install: brew install gitleaks"
 
-# gitleaks >= 8.19: "gitleaks git --staged"; ältere Versionen: "gitleaks protect --staged".
+# gitleaks >= 8.19: "gitleaks git --staged"; older versions: "gitleaks protect --staged".
 rc=0
 if gitleaks git --help 2>&1 | grep -q -- '--staged'; then
   gitleaks git --staged --redact --no-banner || rc=$?

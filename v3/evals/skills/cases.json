@@ -1,75 +1,75 @@
 {
-  "$comment": "Auslöse-Fälle für die v3-Skills: Welchen Skill lädt ein Agent zuerst, wenn er nur Kern und Skill-Beschreibungen kennt? \"none\" heißt: kein Skill nötig. Gemessen mit: bash v3/evals/run.sh skills",
+  "$comment": "Trigger cases for the v3 skills: which skill does an agent load first when it knows only the core and the skill descriptions? \"none\" means: no skill needed. Measured with: bash v3/evals/run.sh skills",
   "cases": [
     {
       "id": "S01",
-      "auftrag": "Der Login bricht seit gestern mit einem 500er ab, wenn das Passwort Umlaute enthält. Bitte beheben.",
-      "erwartet": "diagnose"
+      "task": "Since yesterday the login aborts with a 500 when the password contains umlauts. Please fix.",
+      "expected": "diagnose"
     },
     {
       "id": "S02",
-      "auftrag": "Die Startseite lädt seit dem letzten Release spürbar langsamer. Finde heraus, woran das liegt, und behebe es.",
-      "erwartet": "diagnose"
+      "task": "The home page has loaded noticeably slower since the last release. Find out why and fix it.",
+      "expected": "diagnose"
     },
     {
       "id": "S03",
-      "auftrag": "Wir wollen Nutzerkonten zusammenführen können, wenn jemand zwei Konten hat. Bau das ein.",
-      "erwartet": "clarify"
+      "task": "We want to be able to merge user accounts when someone has two accounts. Build that in.",
+      "expected": "clarify"
     },
     {
       "id": "S04",
-      "auftrag": "Ich habe eine Idee für ein neues Abrechnungsmodell, frag mich erst richtig aus, bevor du etwas baust.",
-      "erwartet": "clarify"
+      "task": "I have an idea for a new billing model; question me thoroughly first, before you build anything.",
+      "expected": "clarify"
     },
     {
       "id": "S05",
-      "auftrag": "Migriere die Tabelle orders auf das neue Statusfeld; der Plan ist besprochen: altes Feld bleibt eine Version lang lesbar, danach weg.",
-      "erwartet": "plan-and-slice"
+      "task": "Migrate the orders table to the new status field; the plan has been agreed: the old field stays readable for one version, then it goes.",
+      "expected": "plan-and-slice"
     },
     {
       "id": "S06",
-      "auftrag": "Schreib Tests für die Preisberechnung in src/pricing.ts, die gibt es bisher nicht.",
-      "erwartet": "testing"
+      "task": "Write tests for the price calculation in src/pricing.ts; there are none so far.",
+      "expected": "testing"
     },
     {
       "id": "S07",
-      "auftrag": "Füge der Suchfunktion einen Filter nach Datum hinzu; erst den Test, dann den Code.",
-      "erwartet": "testing"
+      "task": "Add a date filter to the search; first the test, then the code.",
+      "expected": "testing"
     },
     {
       "id": "S08",
-      "auftrag": "Push den Branch und mach einen Pull Request auf.",
-      "erwartet": "deliver"
+      "task": "Push the branch and open a pull request.",
+      "expected": "deliver"
     },
     {
       "id": "S09",
-      "auftrag": "Das wird ein größerer Umbau über mehrere Tage; halte fest, wo wir stehen, damit wir morgen weitermachen können.",
-      "erwartet": "long-task"
+      "task": "This will be a larger rework over several days; record where we stand so we can continue tomorrow.",
+      "expected": "long-task"
     },
     {
       "id": "S10",
-      "auftrag": "Stell ein Agent-Team auf, das den Diff aus Sicherheits-, Leistungs- und Testsicht parallel reviewt.",
-      "erwartet": "team"
+      "task": "Set up an agent team that reviews the diff in parallel from a security, performance and testing perspective.",
+      "expected": "team"
     },
     {
       "id": "S11",
-      "auftrag": "Korrigiere den Tippfehler 'Konfiguartion' in der README.",
-      "erwartet": "none"
+      "task": "Fix the typo 'Configuartion' in the README.",
+      "expected": "none"
     },
     {
       "id": "S12",
-      "auftrag": "Erklär mir, wie das Caching in src/cache.ts funktioniert.",
-      "erwartet": "none"
+      "task": "Explain to me how the caching in src/cache.ts works.",
+      "expected": "none"
     },
     {
       "id": "S13",
-      "auftrag": "Benenne die Variable usrNm in userName um, überall im Modul auth.",
-      "erwartet": "none"
+      "task": "Rename the variable usrNm to userName everywhere in the auth module.",
+      "expected": "none"
     },
     {
       "id": "S14",
-      "auftrag": "Die App stürzt beim Export großer CSV-Dateien ab, aber nur manchmal. Bitte eingrenzen und beheben.",
-      "erwartet": "diagnose"
+      "task": "The app crashes when exporting large CSV files, but only sometimes. Please narrow it down and fix it.",
+      "expected": "diagnose"
     }
   ]
 }

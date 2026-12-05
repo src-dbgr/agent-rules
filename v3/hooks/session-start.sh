@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# agent-rules v3 — SessionStart- und SubagentStart-Hook (DESIGN §5.2, §8)
+# agent-rules v3 — SessionStart and SubagentStart hook (DESIGN §5.2, §8)
 #
-#   session-start.sh                    Quelle "startup": HEAD und Inhalts-Hash merken (für stop-check).
-#   session-start.sh --inject-core      Plugin: zusätzlich den Kern als Kontext ausgeben (startup,
-#                                       clear, compact), wenn die Projekt-AGENTS.md ihn nicht in
-#                                       aktueller Fassung enthält oder Claude Code sie nicht lädt.
-#   session-start.sh --inject-subagent  Plugin, SubagentStart: „Nie“, „Nur auf Anordnung“ und
-#                                       „Sub-Agenten“ als additionalContext an den Sub-Agenten.
-# Fehler hier halten nie etwas auf: Exit 0 in jedem Fall.
+#   session-start.sh                    Source "startup": remember HEAD and content hash (for stop-check).
+#   session-start.sh --inject-core      Plugin: also print the core as context (startup, clear,
+#                                       compact) when the project AGENTS.md does not contain its
+#                                       current version or Claude Code does not load it.
+#   session-start.sh --inject-subagent  Plugin, SubagentStart: "Never", "Only when ordered" and
+#                                       "Sub-agents" as additionalContext for the sub-agent.
+# Errors here never hold anything up: exit 0 in every case.
 
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -19,10 +19,10 @@ input="$(cat)"
 core="$here/../core/CORE.md"
 root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 
-# Feld ohne jq lesen (nur für einfache String-Felder)
+# Read a field without jq (simple string fields only)
 field() { printf '%s' "$input" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -1; }
 
-# Enthält die Projekt-AGENTS.md den Kern in genau dieser Fassung, und lädt Claude Code sie?
+# Does the project AGENTS.md contain the core in exactly this version, and does Claude Code load it?
 core_current_in_project() {
   local a="$root/AGENTS.md" block
   [ -f "$a" ] && [ -f "$core" ] || return 1
@@ -56,8 +56,8 @@ $ctx" '{hookSpecificOutput:{hookEventName:"SubagentStart", additionalContext:$c}
     esac ;;
 esac
 
-# Start-Eintrag für stop-check.sh: bei startup immer neu; bei anderen Quellen (z. B. clear mit
-# neuer session_id) nur, wenn für diese Session noch keiner existiert.
+# Start record for stop-check.sh: always new on startup; for other sources (e.g. clear with a
+# new session_id) only when none exists yet for this session.
 sid="$(field session_id | tr -cd 'A-Za-z0-9_.-')"
 [ -n "$sid" ] || exit 0
 git rev-parse --verify -q HEAD >/dev/null 2>&1 || exit 0

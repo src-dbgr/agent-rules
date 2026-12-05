@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# agent-rules v3 — Stop- und TaskCompleted-Hook (DESIGN §5.2)
+# agent-rules v3 — Stop and TaskCompleted hook (DESIGN §5.2)
 #
-# TaskCompleted: nur in Agent-Teams (teammate_name) und nur bei geändertem Arbeitsbaum;
-# höchstens zwei Blocks je Session und Aufgabe, der Zähler fällt bei Grün weg.
+# TaskCompleted: only in agent teams (teammate_name) and only when the working tree changed;
+# at most two blocks per session and task, the counter is dropped on green.
 #
-# Erste zutreffende Zeile gilt:
-#   stop_hook_active gesetzt                         → durchlassen
-#   kein Eintrag von session-start.sh                → durchlassen (Log)
-#   Inhalts-Hash gegenüber Start unverändert          → durchlassen
-#   kein check in .agent-rules.json                  → durchlassen
-#   check grün innerhalb check_timeout_s             → durchlassen
-#   check rot, Zeitüberschreitung, Werkzeug fehlt    → Exit 2 mit Ausgabe (einmal)
-#   Fehler im Hook selbst                            → durchlassen (Log), nie festhalten
+# The first matching line applies:
+#   stop_hook_active set                             → let through
+#   no record from session-start.sh                  → let through (log)
+#   content hash unchanged since start               → let through
+#   no check in .agent-rules.json                    → let through
+#   check green within check_timeout_s               → let through
+#   check red, timeout, tool missing                 → exit 2 with output (once)
+#   error in the hook itself                         → let through (log), never hold
 #
-# Wie der Agent auf den Block reagiert, regelt core "Hooks and permissions".
-# Das ist ein Hindernis, kein Beweis; den Beweis liefert CI.
+# How the agent reacts to the block is governed by core "Hooks and permissions".
+# This is an obstacle, not proof; CI provides the proof.
 
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -37,12 +37,12 @@ event="$(ar_json_field "$input" '.hook_event_name // "Stop"')"
 sid="$(ar_json_field "$input" '.session_id // empty' | tr -cd 'A-Za-z0-9_.-')"
 
 if [ "$event" = "TaskCompleted" ]; then
-  # Nur in Agent-Teams (teammate_name gesetzt); normale Aufgabenlisten bleiben unberührt.
+  # Only in agent teams (teammate_name set); ordinary task lists stay untouched.
   [ -n "$(ar_json_field "$input" '.teammate_name // empty')" ] || exit 0
   tid="$(ar_json_field "$input" '.task_id // empty' | tr -cd 'A-Za-z0-9_.-')"
   [ -n "$tid" ] || exit 0
   key="${sid:-none}-$tid"
-  # Nur wenn der gemeinsame Arbeitsbaum geändert ist (Teammates committen nicht).
+  # Only when the shared working tree has changed (teammates do not commit).
   [ -n "$(git -C "$(git rev-parse --show-toplevel)" status --porcelain -- . ':(exclude)PLAN.md' ':(exclude)PROGRESS.md' ':(exclude)tmp')" ] || exit 0
   n="$(cat "$dir/task-$key" 2>/dev/null || echo 0)"
   if [ "$n" -ge 2 ]; then log "task $key let through after two blocks"; exit 0; fi

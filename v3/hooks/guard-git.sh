@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# agent-rules v3 — guard-git.sh: Claude-Code-PreToolUse-Hook für Bash (DESIGN §5.3)
+# agent-rules v3 — guard-git.sh: Claude Code PreToolUse hook for Bash (DESIGN §5.3)
 #
-# Blockiert vor der Ausführung (Exit 2, Grund auf stderr):
-#   core "Never":               --no-verify / commit -n, core.hooksPath umbiegen
-#   core "Only when ordered": Force-Push, Push auf geschützte Branches, Remote-Branch löschen,
+# Blocks before execution (exit 2, reason on stderr):
+#   core "Never":               --no-verify / commit -n, redirecting core.hooksPath
+#   core "Only when ordered": force push, push to protected branches, deleting a remote branch,
 #                            branch -D, reset --hard, checkout -f / checkout -- ., restore .,
 #                            clean -f, stash drop/clear
 #
-# Best effort: Musterprüfung auf dem Befehlstext. Aliase, Skripte, eval und Ähnliches werden
-# nicht erkannt (DESIGN §5.1). Verlässlicher sind die git-Hooks in .githooks/.
-# Kompatibel mit bash 3.2 (macOS).
+# Best effort: pattern check on the command text. Aliases, scripts, eval and the like are
+# not detected (DESIGN §5.1). The git hooks in .githooks/ are more reliable.
+# Compatible with bash 3.2 (macOS).
 
 set -u
-set -f   # keine Dateinamen-Expansion beim Zerlegen des Befehls
+set -f   # no filename expansion while splitting the command
 
 block() {
   printf 'agent-rules guard-git: %s\n' "$1" >&2
@@ -23,7 +23,7 @@ trap 'printf "agent-rules guard-git: internal error at line %s — blocked to be
 
 input="$(cat)"
 
-# Plugin-Hook tritt zurück, wenn dieselbe Prüfung per install.sh im Projekt liegt (keine Doppelläufe).
+# The plugin hook steps back when the same check was placed in the project by install.sh (no double runs).
 if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then
   case "$(cd "$(dirname "$0")" && pwd)" in
     "$CLAUDE_PLUGIN_ROOT"*)
@@ -32,7 +32,7 @@ if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then
   esac
 fi
 
-# --- Befehl aus dem Hook-JSON lesen --------------------------------------------------------
+# --- read the command from the hook JSON ------------------------------------------------
 extract() {
   if command -v jq >/dev/null 2>&1; then
     printf '%s' "$input" | jq -r 'if .tool_name == "Bash" then (.tool_input.command // "") else "" end'
@@ -41,14 +41,14 @@ extract() {
 d=json.load(sys.stdin)
 print(d.get("tool_input",{}).get("command","") if d.get("tool_name")=="Bash" else "")'
   else
-    # Letzter Ausweg: der rohe Text wird geprüft (mehr Fehlalarme, nie weniger Schutz).
+    # Last resort: check the raw text (more false alarms, never less protection).
     printf '%s' "$input"
   fi
 }
 cmd="$(extract)"
 [ -z "$cmd" ] && exit 0
 
-# --- geschützte Branches ------------------------------------------------------------------
+# --- protected branches ------------------------------------------------------------------
 root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
 PROTECTED=()
 if [ -n "$root" ] && [ -f "$root/.agent-rules.json" ] && command -v jq >/dev/null 2>&1; then
@@ -68,7 +68,7 @@ is_protected() {
 
 current_branch() { git rev-parse --abbrev-ref HEAD 2>/dev/null || echo ""; }
 
-# --- je Teilbefehl prüfen ------------------------------------------------------------------
+# --- check each sub-command --------------------------------------------------------------
 NL=$'\n'
 segments="$cmd"
 segments="${segments//&&/$NL}"; segments="${segments//||/$NL}"
@@ -76,10 +76,10 @@ segments="${segments//;/$NL}";  segments="${segments//|/$NL}"
 
 check_segment() {
   local seg="$1"
-  # Tokens (einfache Aufteilung an Leerraum, Anführungszeichen werden entfernt)
+  # Tokens (simple split on whitespace, quotes are removed)
   local -a t=()
   local w
-  # Anführungszeichen beachten (xargs); bei unpaarigen Zeichen einfache Aufteilung an Leerraum
+  # Respect quotes (xargs); with unbalanced quotes fall back to a simple split on whitespace
   local toks
   if toks="$(printf '%s' "$seg" | xargs -n1 printf '%s\n' 2>/dev/null)"; then
     while IFS= read -r w; do t+=("$w"); done <<< "$toks"
@@ -87,8 +87,8 @@ check_segment() {
     for w in $seg; do t+=("$(printf '%s' "$w" | tr -d "\"'")"); done
   fi
   local n=${#t[@]} i=0
-  # git muss an Befehlsposition stehen (davor nur VAR=wert, sudo, command, exec, env, time, nice);
-  # so werden Textzeilen (z. B. aus Heredocs oder Commit-Nachrichten) nicht als Befehle gelesen
+  # git must be in command position (preceded only by VAR=value, sudo, command, exec, env, time, nice);
+  # this keeps text lines (e.g. from heredocs or commit messages) from being read as commands
   while [ $i -lt $n ]; do
     case "${t[$i]}" in
       *=*|sudo|command|exec|env|time|nice) i=$((i+1)) ;;
@@ -97,7 +97,7 @@ check_segment() {
   done
   [ $i -lt $n ] && [ "${t[$i]##*/}" = "git" ] || return 0
   i=$((i+1))
-  # globale Optionen überspringen
+  # skip global options
   while [ $i -lt $n ]; do
     case "${t[$i]}" in
       -c) case "${t[$((i+1))]:-}" in
@@ -134,7 +134,7 @@ check_segment() {
           *) nonopt=$((nonopt+1)) ;;
         esac
       done
-      # Lesend: --get… oder nur der Schlüssel ohne Wert und ohne schreibende Option
+      # Reading: --get… or only the key, without a value and without a writing option
       if [ $hp -eq 1 ] && { [ $wr -eq 1 ] || { [ $ro -eq 0 ] && [ $nonopt -ge 2 ]; }; }; then
         block "Changing core.hooksPath is not allowed (core, \"Never\")."
       fi ;;

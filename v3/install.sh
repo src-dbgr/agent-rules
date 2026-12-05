@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # agent-rules v3 — install.sh (DESIGN §8)
 #
-#   bash v3/install.sh <projektverzeichnis> [--force] [--hooks-only | --git-only] [--check "<befehl>"]
+#   bash v3/install.sh <project dir> [--force] [--hooks-only | --git-only] [--check "<command>"]
 #
-# Richtet im Zielprojekt ein:
-#   Kern            zwischen Markierungen in AGENTS.md; @AGENTS.md in CLAUDE.md, falls nötig
-#   git-Hooks       .githooks/pre-push, .githooks/pre-commit  + core.hooksPath = .githooks
-#   Claude Code     .claude/hooks/ (guard-git, session-start, stop-check), Einträge in
+# Sets up in the target project:
+#   core            between markers in AGENTS.md; @AGENTS.md in CLAUDE.md if needed
+#   git hooks       .githooks/pre-push, .githooks/pre-commit  + core.hooksPath = .githooks
+#   Claude Code     .claude/hooks/ (guard-git, session-start, stop-check), entries in
 #                   .claude/settings.json; .claude/agents/reviewer.md; .claude/skills/*
-#   Konfiguration   .agent-rules.json (nur falls nicht vorhanden), tmp/ in .gitignore
+#   configuration   .agent-rules.json (only if absent), tmp/ in .gitignore
 #
-# --hooks-only richtet nur die git- und Claude-Code-Hooks ein (z. B. für v2-Projekte).
-# --git-only richtet nur die git-Hooks ein — passend zum Plugin (/plugin install agent-rules@agent-rules),
-#   das Kern, Skills, reviewer und Claude-Code-Hooks selbst mitbringt.
-# Überschreibt nichts Fremdes ohne --force: ein anderes core.hooksPath, abweichende Hook-,
-# Agent- oder Skill-Dateien führen zum Abbruch. Meldet am Ende, was nicht eingerichtet wurde.
+# --hooks-only sets up only the git and Claude Code hooks (e.g. for v2 projects).
+# --git-only sets up only the git hooks — matching the plugin (/plugin install agent-rules@agent-rules),
+#   which brings the core, skills, reviewer and Claude Code hooks itself.
+# Overwrites nothing foreign without --force: a different core.hooksPath or differing hook,
+# agent or skill files abort the run. Reports at the end what was not set up.
 
 set -euo pipefail
 
@@ -42,8 +42,8 @@ note() { missing+=("$1"); }
 warn() { warnings+=("$1"); }
 die()  { echo "install: $*" >&2; exit 1; }
 
-# Kopiert, ohne Fremdes still zu überschreiben
-place() {  # place <quelle> <ziel> [modus]
+# Copies without silently overwriting foreign files
+place() {  # place <source> <target> [mode]
   local s="$1" d="$2" m="${3:-}"
   if [ -f "$d" ] && ! cmp -s "$s" "$d" && [ $force -eq 0 ]; then
     die "$d exists with different content; overwrite with --force."
@@ -53,7 +53,7 @@ place() {  # place <quelle> <ziel> [modus]
   return 0
 }
 
-# --- git-Hooks ---------------------------------------------------------------------------
+# --- git hooks ---------------------------------------------------------------------------
 current="$(git -C "$target" config --local --get core.hooksPath || true)"
 if [ -n "$current" ] && [ "$current" != ".githooks" ] && [ $force -eq 0 ]; then
   die "core.hooksPath is already \"$current\" (e.g. husky). Not overwritten; force with --force or chain the hooks there."
@@ -68,7 +68,7 @@ done
 for h in pre-push pre-commit; do place "$src/git-hooks/$h" "$target/.githooks/$h" +x; done
 git -C "$target" config --local core.hooksPath .githooks
 
-# --- Konfiguration -----------------------------------------------------------------------
+# --- configuration -----------------------------------------------------------------------
 cfg="$target/.agent-rules.json"
 if [ ! -f "$cfg" ]; then
   if command -v jq >/dev/null 2>&1; then
@@ -81,7 +81,7 @@ if [ ! -f "$cfg" ]; then
   fi
 fi
 
-# --- Claude-Code-Hooks -------------------------------------------------------------------
+# --- Claude Code hooks -------------------------------------------------------------------
 if [ $git_only -eq 0 ]; then
 place "$src/hooks/guard-git.sh"      "$target/.claude/hooks/agent-rules-guard-git.sh" +x
 place "$src/hooks/agent-rules-lib.sh" "$target/.claude/hooks/agent-rules-lib.sh"
@@ -115,7 +115,7 @@ else
 fi
 fi  # git_only
 
-# --- Kern, Agent, Skills -------------------------------------------------------------------
+# --- core, agent, skills -------------------------------------------------------------------
 if [ $hooks_only -eq 0 ]; then
   place "$src/agents/reviewer.md" "$target/.claude/agents/reviewer.md"
   # Skill "klaeren" was renamed to "clarify"; remove the old copy if it is ours.
@@ -146,6 +146,7 @@ if [ $hooks_only -eq 0 ]; then
   else
     printf '# Project knowledge\n\n<Quirks of this project that the code does not show.>\n\n%s\n' "$block" > "$agents"
   fi
+  # "Gesetzbuch v2" is the German title of the v2 rules: detect it as written in old projects.
   if grep -q '\.agent-rules/AGENTS\.md\|Gesetzbuch v2\|LAW-' "$agents"; then
     warn "AGENTS.md still contains v2 instructions (.agent-rules/AGENTS.md, LAW-…). Remove them, otherwise the rules contradict each other."
   fi
@@ -162,13 +163,13 @@ fi
 gi="$target/.gitignore"
 grep -qxF 'tmp/' "$gi" 2>/dev/null || printf '\n# agent-rules v3\ntmp/\n' >> "$gi"
 
-# --- Werkzeuge -----------------------------------------------------------------------------
+# --- tools ---------------------------------------------------------------------------------
 command -v gitleaks >/dev/null 2>&1 || note "gitleaks missing: pre-commit blocks every commit until it is installed"
 command -v jq >/dev/null 2>&1       || note "jq missing: guard-git.sh then checks the raw hook text; stop-check.sh and session-start.sh are inactive"
 command -v perl >/dev/null 2>&1     || note "perl missing: stop-check.sh cannot run check with a timeout"
 [ -n "$(jq -r '.check // empty' "$cfg" 2>/dev/null)" ] || note "no check in .agent-rules.json: end state stays \"unverified\" (core, end states)"
 
-# --- Bericht -------------------------------------------------------------------------------
+# --- report --------------------------------------------------------------------------------
 echo "agent-rules v3 installed in $target$([ $git_only -eq 1 ] && echo ' (git hooks only)' || { [ $hooks_only -eq 1 ] && echo ' (hooks only)'; })"
 echo "No server layer (DESIGN §12.3): everything here can be bypassed locally."
 for w in ${warnings[@]+"${warnings[@]}"}; do echo "Warning: $w"; done

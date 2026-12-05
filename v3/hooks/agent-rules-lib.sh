@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# agent-rules v3 — gemeinsame Funktionen für session-start.sh und stop-check.sh (DESIGN §5.2)
-# Wird per "source" geladen. Kompatibel mit bash 3.2.
+# agent-rules v3 — shared functions for session-start.sh and stop-check.sh (DESIGN §5.2)
+# Loaded via "source". Compatible with bash 3.2.
 
-# Verzeichnis für Sitzungsdaten (pro Worktree, unversioniert, ohne Hooks)
+# Directory for session data (per worktree, unversioned, not touched by hooks)
 ar_state_dir() {
   local gd
   gd="$(git rev-parse --absolute-git-dir 2>/dev/null)" || return 1
@@ -14,8 +14,8 @@ ar_sha256() {
   else shasum -a 256 | cut -d' ' -f1; fi
 }
 
-# Inhalts-Hash des Arbeitsbaums gegenüber <basis-commit>, ohne PLAN.md, PROGRESS.md und tmp/.
-# Erfasst committete, gestagte und ungestagte Änderungen sowie unversionierte Dateien.
+# Content hash of the working tree against <base-commit>, excluding PLAN.md, PROGRESS.md and tmp/.
+# Covers committed, staged and unstaged changes as well as untracked files.
 ar_content_hash() {
   local base="$1" f root
   root="$(git rev-parse --show-toplevel)" || return 1
@@ -34,8 +34,8 @@ ar_json_field() {  # ar_json_field <json> <jq-filter>
   printf '%s' "$1" | jq -r "$2" 2>/dev/null
 }
 
-# Plugin-Hook tritt zurück, wenn dieselben Hooks per install.sh im Projekt liegen und in
-# .claude/settings.json registriert sind (keine Doppelläufe).
+# The plugin hook steps back when the same hooks were placed in the project by install.sh and
+# are registered in .claude/settings.json (no double runs).
 ar_plugin_shadowed() {
   [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] || return 1
   case "$(cd "$(dirname "${BASH_SOURCE[1]:-$0}")" && pwd)" in "$CLAUDE_PLUGIN_ROOT"*) ;; *) return 1 ;; esac

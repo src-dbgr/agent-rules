@@ -49,50 +49,50 @@ ausführbaren Nachweisen. **v2** ist eine Kontext-Diät gegenüber v1.3.x.
 | Umsetzung als ein Block | Vertikale Scheiben; je Scheibe ein ausgeführtes Prüfkommando |
 | 10 Tool-Calls, 120 000 Bytes Lesen | 20 Calls je Agent, 250 000 Bytes, eigener Recherche-Zuschlag |
 
-## v3 — Vorschau (noch nicht normativ)
+## v3 — preview (not yet normative)
 
-v2 (aktuell 2.1.2) bleibt gültig, bis v3 die Messung in `docs/v3/DESIGN.md` §9 besteht. v3 ändert den Ansatz:
+v2 (currently 2.1.2) stays in force until v3 passes the measurement in `docs/v3/DESIGN.md` §9. v3 changes the approach:
 
 | v2 | v3 |
 |----|----|
-| Orchestrator delegiert, 14 Rollen | ein Agent arbeitet selbst; Sub-Agenten nur mit Grund (`reviewer`) |
-| 20 Gesetze, Knotengraph, Ledger, Budgets | ein Kern ≤ 150 Zeilen mit Begriffen und Endzuständen (`v3/core/CORE.md`) |
-| Regeln als Prosa, selbstberichtete Nachweise | git- und Claude-Code-Hooks blockieren Force-Push, Push auf geschützte Branches, Hook-Umgehung, Geheimnisse; Stop-Hook prüft `check` |
-| Module per Leseliste | Skills bei Bedarf: `clarify`, `plan-and-slice`, `diagnose`, `testing`, `deliver`, `team`, `long-task` |
-| Verteilung per `git clone` | Claude-Code-Plugin über den Marketplace dieses Repos, oder `v3/install.sh` |
-| — | Evals: echte Aufgaben, v2 gegen v3 (`v3/evals/`) |
+| Orchestrator delegates, 14 roles | one agent works itself; sub-agents only with a reason (`reviewer`) |
+| 20 laws, node graph, ledger, budgets | one core ≤ 150 lines with terms and end states (`v3/core/CORE.md`) |
+| Rules as prose, self-reported evidence | git and Claude Code hooks block force push, push to protected branches, hook bypass, secrets; stop hook checks `check` |
+| Modules via reading list | Skills on demand: `clarify`, `plan-and-slice`, `diagnose`, `testing`, `deliver`, `team`, `long-task` |
+| Distribution via `git clone` | Claude Code plugin via this repo's marketplace, or `v3/install.sh` |
+| — | Evals: real tasks, v2 against v3 (`v3/evals/`) |
 
 ```
-v3/core/CORE.md           # Kern (landet in der Projekt-AGENTS.md)
-v3/agents/ v3/skills/     # reviewer, sieben Skills
-v3/.claude-plugin/        # v3 als Claude-Code-Plugin; Marketplace: .claude-plugin/
+v3/core/CORE.md           # core (ends up in the project AGENTS.md)
+v3/agents/ v3/skills/     # reviewer, seven skills
+v3/.claude-plugin/        # v3 as a Claude Code plugin; marketplace: .claude-plugin/
 v3/git-hooks/ v3/hooks/   # pre-push, pre-commit, guard-git, session-start, stop-check
-v3/templates/             # Schema und Beispiel für .agent-rules.json
-v3/install.sh             # richtet alles in einem Projekt ein
-v3/tests/run.sh           # Tests in Wegwerf-Repos
-v3/evals/                 # Runner und Einstufungs-Fälle
-docs/v3/                  # Design, Konsistenzprüfung
+v3/templates/             # schema and example for .agent-rules.json
+v3/install.sh             # sets up everything in a project
+v3/tests/run.sh           # tests in throwaway repos
+v3/evals/                 # runner and classification cases
+docs/v3/                  # design, consistency check
 ```
 
-Ausprobieren in Claude Code als Plugin (Kern, Skills, `reviewer`, Hooks); git-Hooks und
-Projektkonfiguration richtet danach `bash v3/install.sh <projekt> --git-only` ein:
+Try it in Claude Code as a plugin (core, skills, `reviewer`, hooks); git hooks and
+project configuration are then set up by `bash v3/install.sh <project> --git-only`:
 
 ```
 /plugin marketplace add src-dbgr/agent-rules
 /plugin install agent-rules@agent-rules
 ```
 
-Oder ohne Plugin, alles per Skript (schreibt nur in dieses Projekt; `--hooks-only` lässt die
-Regeln unangetastet und ergänzt nur die Schutz-Hooks, auch für v2-Projekte):
+Or without the plugin, everything via script (writes only into that project; `--hooks-only` leaves
+the rules untouched and only adds the protective hooks, also for v2 projects):
 
 ```bash
-bash v3/install.sh /pfad/zum/projekt --check "npm test"
+bash v3/install.sh /path/to/project --check "npm test"
 ```
 
-Plugin und Skript nicht zugleich verwenden (`docs/v3/DESIGN.md` §8).
+Do not use plugin and script at the same time (`docs/v3/DESIGN.md` §8).
 
-Es gibt keine Serverschicht: Alle Sperren sind lokal und mit `--no-verify` umgehbar, das
-darf nur der Mensch (Kern §Never).
+There is no server layer: all locks are local and can be bypassed with `--no-verify`; only
+the human may do that (core "Never").
 
 ## Schnellstart
 
@@ -117,8 +117,8 @@ schemas/                  # State, Handover, Manifest, Policy
 scripts/                  # lint, triage, gc, budget, branch-hygiene, …
 templates/handover.md
 docs/migration-v1-to-v2.md
-docs/v3/                  # v3-Vorschau: Design, Konsistenzprüfung (nicht normativ)
-v3/                       # v3-Vorschau: Kern, Hooks, Skills, Installer, Tests, Evals
+docs/v3/                  # v3 preview: design, consistency check (not normative)
+v3/                       # v3 preview: core, hooks, skills, installer, tests, evals
 ```
 
 Alte Top-Level-Dateien (`workflow-cfg.md`, …) sind **Stubs** mit Verweis.
@@ -131,8 +131,8 @@ git clone https://github.com/src-dbgr/agent-rules.git .agent-rules
 
 `runtime/` und `.agent-rules/` gitignorieren. Runtime ist ephemer.
 
-v3-Vorschau statt Klon: `bash v3/install.sh <projekt>` aus diesem Repo (siehe oben); nur die
-Schutz-Hooks für ein v2-Projekt: `bash v3/install.sh <projekt> --hooks-only`.
+v3 preview instead of a clone: `bash v3/install.sh <project>` from this repo (see above); only the
+protective hooks for a v2 project: `bash v3/install.sh <project> --hooks-only`.
 
 ## Gesetze (Kurz)
 

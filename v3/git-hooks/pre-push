@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # agent-rules v3 — pre-push (DESIGN §5.3)
 #
-# Blockiert je Ref:
-#   1. Löschen eines Remote-Branches          (local_sha = Nullen)
-#   2. Nicht-Fast-Forward                      (remote_sha nicht Null und kein Vorfahr)
-#   3. Push auf einen geschützten Branch       (.agent-rules.json → protected_branches)
+# Blocks per ref:
+#   1. deleting a remote branch               (local_sha = zeros)
+#   2. non-fast-forward                       (remote_sha not zero and not an ancestor)
+#   3. push to a protected branch             (.agent-rules.json → protected_branches)
 #
-# Der erste Push eines neuen Branches (remote_sha = Nullen) ist frei.
-# Wer bewusst anders will, führt den Push selbst mit --no-verify aus (Kern §Hooks).
-# Eigene Fehler führen zum Blockieren (fail closed).
+# The first push of a new branch (remote_sha = zeros) is allowed.
+# Whoever deliberately wants otherwise runs the push themselves with --no-verify (core, "Hooks and permissions").
+# Errors in this hook block the push (fail closed).
 
 set -u
 ZERO="0000000000000000000000000000000000000000"
@@ -39,7 +39,7 @@ while IFS= read -r line; do [ -n "$line" ] && PROTECTED+=("$line"); done < <(pro
 is_protected() {
   local name="$1" pat
   for pat in "${PROTECTED[@]}"; do
-    # shellcheck disable=SC2053  # Muster wie release/* sind gewollt
+    # shellcheck disable=SC2053  # patterns like release/* are intended
     [[ "$name" == $pat ]] && return 0
   done
   return 1

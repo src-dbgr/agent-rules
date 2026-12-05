@@ -1,97 +1,97 @@
-# v3 — Konsistenzprüfung (Revision 4.6)
+# v3 — consistency check (revision 4.6)
 
-Geprüft: [`v3/core/CORE.md`](../../v3/core/CORE.md) gegen sich selbst und gegen [`DESIGN.md`](DESIGN.md)
-§5–§9. Teil A listet die Stellen, an denen sich Regeln berühren; Teil B spielt 14 Szenarien
-durch. Bei jeder Änderung am Kern werden beide Teile nachgeführt.
+Checked: [`v3/core/CORE.md`](../../v3/core/CORE.md) against itself and against [`DESIGN.md`](DESIGN.md)
+§5–§9. Part A lists the places where rules touch; part B plays through 14 scenarios.
+Both parts are updated with every change to the core.
 
-## A. Berührungspunkte
+## A. Touch points
 
-| # | Berührung | Auflösung |
-|---|-----------|-----------|
-| 1 | Mehrere Endzustände passen | §End states: erste zutreffende Zeile gilt. |
-| 2 | Aufträge ohne Dateiänderung (Frage, nur Push/PR) | Schritt 2 lässt 3–6 entfallen; §End states Zeile 3 *done*; Schritt 7 bleibt. |
-| 3 | `check` war schon vorher rot | §Terms *passes*: nur Fehler aus der Ausgangslage. Leere Ausgangslage → nur Exit 0; Fehler außerhalb des Auftrags werden dann nicht behoben (Schritt 5, zweite Zeile) → *not done*, nie ein unbelegtes *done*. |
-| 4 | Ausgangslage ↔ Fortsetzung über Sessions | Kern Schritt 3, zwei nummerierte Fälle: erhoben nur, wenn du **nicht** fortsetzt **und** `git status` sauber ist; sonst leer. Beim Fortsetzen gilt eine vorhandene Notiz. Weil Folgenachrichten zur selben Aufgabe als *Fortsetzen* gelten, werden eigene frühere Änderungen nicht Ausgangslage. |
-| 5 | Start-Commit ↔ Fortsetzung, abgezweigte Branches | Steht in der Branch-Notiz (HEAD beim Anlegen). Fehlt die Notiz beim Fortsetzen (anderer Clone), wird sie neu angelegt: Start-Commit = aktueller HEAD, Ausgangslage leer — definiert, aber die 200-Zeilen-Grenze zählt dann nur ab hier. |
-| 6 | Branch-Notiz ↔ Hooks | Liegt unter `.git/`, unversioniert; Schreiben löst keinen Hook aus und fällt unter keine Liste in §Only when ordered. |
-| 7 | Kein `check` | Schritt 5 erste Zeile: committen; §End states *unverified*. |
-| 8 | Prüfbefehl nicht gelaufen (Werkzeug fehlt, Timeout) | §Terms mit Timeout-Werten; weder bestanden noch gescheitert; Schritt 5 committet; §End states bewertet die **letzte** Ausführung. |
-| 9 | Drei Anläufe ↔ Stop-Hook | Stop-Hook-Meldung ist ein Prüfergebnis unter Schritt 5; nach drei Anläufen committen, *not done*; Hook blockiert höchstens einmal (DESIGN §5.2). |
-| 10 | Stop-Hook ↔ Lauf ohne Dateiänderung | *Dateiänderung* schließt `PLAN.md`, `PROGRESS.md`, `tmp/` aus — wie der Inhalts-Hash (DESIGN §5.2). §Hooks and permissions: nur im Bericht nennen; §End states *done* bzw. *waiting for plan approval*. |
-| 11 | Stop-Hook ↔ *waiting for plan approval* | Inhalts-Hash ohne `PLAN.md`, `PROGRESS.md`, `tmp/` (DESIGN §5.2); Zeile 2 (*waiting for plan approval*) hat Vorrang. |
-| 12 | Blockierte Aktion (Commit, Push, Befehl) | Gilt als nicht ausgeführt, steht unter „Open items“; Endzustand nach §End states. Kein Pflicht-Commit hält den Lauf fest. |
-| 13 | Angeordnete Aktion blockiert ↔ §Never `--no-verify` | Agent nennt den Befehl, Nutzer führt ihn aus (auch mit `--no-verify`). |
-| 14 | §Never „Hook umgehen“ ↔ „installierte Hooks ändern“ | Nie: für **eine Aktion** umgehen. Auf Anordnung: dauerhaft ändern. Pfade stimmen mit DESIGN §3 und §8. |
-| 15 | Geheimnisse | Nur in §Never; Ursache beheben, nie umgehen. |
-| 16 | „nur, was der Auftrag verlangt“ ↔ Fehler außerhalb / „Tests löschen“ | Fehler außerhalb: nicht beheben (Schritt 5). Tests löschen nur, wenn der Auftrag genau das verlangt (= Anordnung). |
-| 17 | `deliver` ↔ geschützter Branch, Mergen | `deliver` erlaubt nur Push des Arbeitsbranches und PR; Konfiguration lockert nichts. |
-| 18 | Erster Push eines neuen Branches ↔ `pre-push` | Null-`remote_sha` ist frei (DESIGN §5.3). |
-| 19 | Pauschales vs. gezieltes Zurücksetzen | Pauschal auf Anordnung; einzelne eigene Dateien frei; `guard-git.sh` blockiert nur pauschal. |
-| 20 | `branch -D` ↔ `branch -d` | `-d` frei; `-D` auf Anordnung; Hook blockiert nur `-D`. |
-| 21 | 200-Zeilen-Grenze | Gegen den Start-Commit aus der Branch-Notiz; über Sessions stabil, solange die Notiz existiert (siehe #5). |
-| 22 | Fragen ↔ kein Nutzer erreichbar | Fragen beenden den Lauf immer mit *waiting for answer*, interaktiv wie ohne Nutzer; keine Sonderregel nötig. |
-| 23 | Branch ↔ `PLAN.md` | Branch und Branch-Notiz in Schritt 3, vor jedem Schreiben. |
-| 24 | Review-Befunde | Beheben (zählt als Anlauf) oder begründet unter „Open items“; sonst *not done*. |
-| 25 | `check` scheitert in Schritt 6 | Schritt 6 verweist auf Schritt 5. |
-| 26 | Sub-Agent ↔ Ablauf | Nur Schritt 5 ohne Commit, nur eigener Prüfbefehl, *passes* = Exit 0; drei Rückgabezustände. |
-| 27 | Review-Pflicht ↔ „Sub-Agenten nur mit Grund“ | Review ist einer der Gründe. |
-| 28 | `reviewer` ohne Shell | Ändert nichts; Diff und `check`-Ausgabe legt der Hauptagent unter `tmp/review/` ab (Kern Schritt 6, Skill `team`); `tmp/` ist gitignored, wo `install.sh` lief. |
-| 29 | Berechtigungsregeln | Kern §Hooks and permissions gilt für Hooks und vom Nutzer gesetzte Berechtigungsregeln; `install.sh` setzt selbst keine Deny-Regel. |
-| 30 | DESIGN beschreibt Agentenverhalten | Nein; §4 und §5 verweisen auf Kernabschnitte (Schritt 5, §Terms, §End states, §Hooks and permissions). |
-| 32 | Auftrag behebt einen Fehler, der in der Ausgangslage steht | §Terms *passes*: dieser Fehler zählt nie als Ausgangslage. |
-| 33 | Planfreigabe ↔ neue Session | Freigabe ist *Fortsetzen*; Schritt 4 vermerkt `Approved: <date>` in `PLAN.md`. |
-| 34 | Sub-Agent: Fehler außerhalb des Auftrags / kein Prüfbefehl | *not done* bzw. *unverified* (Kern §Sub-agents). |
-| 35 | Blockierter Prüfbefehl / Notiz nicht schreibbar | Prüfbefehl gilt als *did not run*; Ausgangslage leer, Start-Commit = HEAD bei Laufbeginn (Kern §Hooks and permissions). |
-| 36 | Commit ↔ fremde uncommittete Änderungen | Schritt 5: nur eigene Dateien committen. |
-| 31 | Kernlänge | 150 Zeilen; Budget ≤ 150 (DESIGN §2.8), von `v3/tests/run.sh` erzwungen. |
-| 37 | Skill `clarify` (eine Frage pro Antwort, höchstens fünf) ↔ Kern Schritt 1 (höchstens drei Fragen je Lauf) | Grenze gilt je Lauf; `clarify` stellt eine je Lauf. Endzustand *waiting for answer* nennt beide Quellen. |
-| 38 | `clarify` bei *risky* ↔ Einstufung erst in Schritt 2 | `clarify` steht in Schritt 4, nach der Einstufung. |
-| 39 | Teammate eines Agent-Teams ↔ Hauptagent-Regeln | Kern §Sub-agents gilt auch für Teammates; der Spawn-Auftrag beginnt mit „Du bist Teammate.“ (Skill `team`). |
-| 40 | Skill `team` ↔ Einstellung `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` | Der Agent setzt sie nicht; ohne sie arbeitet er ohne Team weiter. |
-| 41 | `TaskCompleted` ↔ normale Sessions mit Aufgabenliste, Review-Teammates, drei Anläufe | Hook prüft nur mit `teammate_name` und nur bei geändertem Arbeitsbaum; höchstens zwei Blocks je Session und Aufgabe. Kern §Hooks and permissions: ohne eigene Dateiänderung nur melden und erneut abschließen. |
-| 42 | Plugin spielt Kern ein ↔ Kern schon in `AGENTS.md` | Nur eine aktuelle, von Claude Code geladene Fassung unterdrückt das Einspielen (#50); bei älterer Fassung sagt die Kopfzeile, dass der eingespielte Kern vorgeht. |
-| 43 | Plugin und `install.sh` zugleich | DESIGN §8: nicht beide; zum Plugin passt `install.sh --git-only`; technisch abgesichert durch #51. |
-| 44 | `diagnose` „keine abgeschwächte Assertion“ ↔ §Only when ordered | Gleiche Regel, im Skill nur wiederholt und auf den Kern verwiesen. |
-| 45 | Teammates committen nicht ↔ Kern Schritt 5 „nur Dateien aus deinem Auftrag“ | Der Hauptagent committet auch die Dateien seiner Sub-Agenten und Teammates (Kern Schritt 5, Skill `team`). |
-| 46 | Teammate: „nur Prüfbefehl aus dem Auftrag“ ↔ `TaskCompleted` prüft `check` | Skill `team` gibt schreibenden Teammates einen mit `check` vereinbaren Prüfbefehl; Hook-Meldungen behandelt der Teammate nach Kern §Hooks and permissions. |
-| 47 | Test zuerst ↔ Skill `testing` erst beim Prüfen | Kern Schritt 5: bei Verhaltensänderung zuerst der Test (Skill `testing`); Schritt 6 nennt den Skill nicht mehr. |
-| 48 | `diagnose` ohne Reproduktion ↔ Endzustände | Keine Frage; §End states: *not done* („Fehler ließ sich nicht reproduzieren“) steht vor dem *done* ohne Dateiänderung, das nur gilt, wenn der Auftrag keine Änderung verlangte. |
-| 49 | Befragung auf Wunsch (`clarify` ohne Obergrenze) ↔ Kern Schritt 1 | Schritt 1 nennt den Fall ausdrücklich; je Lauf eine Frage, damit innerhalb von „höchstens drei je Lauf“. |
-| 50 | Plugin-Kern ↔ veraltete Fassung in `AGENTS.md` oder `CLAUDE.md` ohne Import | `session-start.sh` spielt den Kern dann trotzdem ein; nur aktuelle, geladene Fassung unterdrückt ihn. |
-| 51 | Plugin und `install.sh` zugleich | Plugin-Stop-/Guard-Hooks treten zurück, wenn die installierten Hooks existieren und in `.claude/settings.json` registriert sind; das Einspielen des Kerns richtet sich nur nach #42/#50. |
-| 52 | Kerngröße ↔ SessionStart-Grenze 10.000 Zeichen | Test in `v3/tests/run.sh` prüft eingespielten Kern < 10.000 Zeichen. |
-| 53 | Vorlage `PLAN.md` ↔ „enthält schon `Approved:`“ | Die Vorlage enthält die Zeile nicht; sie entsteht erst bei Freigabe (Skill `plan-and-slice`). |
-| 54 | Antwort auf Rückfrage (= Fortsetzen) ↔ noch kein Arbeitsbranch | Schritt 1 wechselt nur, wenn die frühere Aufgabe einen Arbeitsbranch hat; Schritt 3 legt sonst einen an, und Fall 1 erhebt die Ausgangslage, weil der Branch in diesem Lauf entstand. |
-| 55 | Fragen in Schritt 1 ↔ Skill `clarify` | Höchstens drei je Lauf, mit `clarify` eine; `clarify` folgt bei *risky* in Schritt 4 oder auf ausdrücklichen Wunsch. |
-| 56 | Skill `deliver` ↔ Endzustand erst in Schritt 8 | Der Skill setzt keinen Endzustand voraus; Noch-Offenes steht im PR. |
-| 57 | `reviewer` ohne Prüfbefehl ↔ Rückgabe *unverified* | *unverified* gilt nur für Änderungsaufträge; der Reviewer gibt *done* oder *not done* zurück. |
-| 58 | Skills `diagnose`/`testing` ↔ `.agent-rules.json` und Tests | Invarianten und Testlöschungen nur vorschlagen bzw. auf Anordnung (Kern §Only when ordered). |
-| 59 | Test zuerst ↔ nicht testbares Verhalten | Kern Schritt 5 gilt für testbares Verhalten; sonst nennt der Bericht die Ersatzprüfung (Skill `testing`). |
-| 60 | Stop-Hook-Meldung ↔ *passes* gegen die Ausgangslage | Der Hook meldet neutral („mit Exit n beendet“) und verweist auf Kern §Terms; der Agent bewertet, ob `check` besteht. |
-| 61 | Inhalts-Hash ↔ Arbeitsverzeichnis | Hash und Statusprüfung laufen immer vom Repo-Wurzelverzeichnis aus (`git -C <root>`). |
-| 62 | `guard-git.sh` ↔ Text in Heredocs und Nachrichten | Geprüft wird nur `git` an Befehlsposition; Zeilen, die selbst mit `git …` beginnen, bleiben eine bekannte Fehlalarmquelle (DESIGN §5.3). |
-| 63 | Sub-Agent im Plugin ↔ veralteter Kern-Block in `AGENTS.md` | Der Sub-Agenten-Auszug trägt denselben Vorrangsatz wie der Hauptagent. |
-| 64 | Skill `clarify` bei *small*/*normal* | Ergebnis steht vor der Scheibenliste aus Schritt 4 und im Bericht; `PLAN.md` nur bei *risky*. |
-| 65 | `/clear` mit neuer Session-ID ↔ Stop-Check | `session-start.sh` legt einen Start-Eintrag an, wenn für die Session noch keiner existiert. |
+| # | Touch point | Resolution |
+|---|-------------|------------|
+| 1 | Several end states match | "End states": the first matching line applies. |
+| 2 | Tasks without a file change (question, only push/PR) | Step 2 skips 3–6; "End states" line 3 *done*; step 7 remains. |
+| 3 | `check` was already red before | "Terms" *passes*: only errors from the baseline. Empty baseline → only exit 0; errors outside the task are then not fixed (step 5, second line) → *not done*, never an unproven *done*. |
+| 4 | Baseline ↔ continuation across sessions | Core step 3, two numbered cases: recorded only if you are **not** resuming **and** `git status` is clean; otherwise empty. When resuming, an existing note applies. Because follow-up messages on the same task count as *resuming*, your own earlier changes do not become baseline. |
+| 5 | Start commit ↔ continuation, branched-off branches | Stored in the branch note (HEAD at creation). If the note is missing when resuming (another clone), it is created anew: start commit = current HEAD, baseline empty — defined, but the 200-line limit then only counts from here. |
+| 6 | Branch note ↔ hooks | Lives under `.git/`, unversioned; writing it triggers no hook and falls under no list in "Only when ordered". |
+| 7 | No `check` | Step 5 first line: commit; "End states" *unverified*. |
+| 8 | Check command did not run (tool missing, timeout) | "Terms" with timeout values; neither passed nor failed; step 5 commits; "End states" judges the **last** run. |
+| 9 | Three attempts ↔ stop hook | Stop hook message is a check result under step 5; after three attempts commit, *not done*; hook blocks at most once (DESIGN §5.2). |
+| 10 | Stop hook ↔ run without file change | *File change* excludes `PLAN.md`, `PROGRESS.md`, `tmp/` — like the content hash (DESIGN §5.2). "Hooks and permissions": only mention in the report; "End states" *done* or *waiting for plan approval*. |
+| 11 | Stop hook ↔ *waiting for plan approval* | Content hash without `PLAN.md`, `PROGRESS.md`, `tmp/` (DESIGN §5.2); line 2 (*waiting for plan approval*) takes precedence. |
+| 12 | Blocked action (commit, push, command) | Counts as not executed, listed under "Open items"; end state per "End states". No mandatory commit holds the run. |
+| 13 | Ordered action blocked ↔ "Never" `--no-verify` | Agent names the command, user runs it (also with `--no-verify`). |
+| 14 | "Never" "bypassing a hook" ↔ "changing installed hooks" | Never: bypass for **one action**. When ordered: change permanently. Paths match DESIGN §3 and §8. |
+| 15 | Secrets | Only in "Never"; fix the cause, never bypass. |
+| 16 | "only what the task asks for" ↔ errors outside / "deleting tests" | Errors outside: do not fix (step 5). Delete tests only if the task asks for exactly that (= order). |
+| 17 | `deliver` ↔ protected branch, merging | `deliver` allows only pushing the working branch and a PR; configuration loosens nothing. |
+| 18 | First push of a new branch ↔ `pre-push` | Zero `remote_sha` is free (DESIGN §5.3). |
+| 19 | Wholesale vs. targeted reset | Wholesale when ordered; single own files free; `guard-git.sh` blocks only wholesale. |
+| 20 | `branch -D` ↔ `branch -d` | `-d` free; `-D` when ordered; hook blocks only `-D`. |
+| 21 | 200-line limit | Against the start commit from the branch note; stable across sessions as long as the note exists (see #5). |
+| 22 | Questions ↔ no user reachable | Questions always end the run with *waiting for answer*, interactive or without a user; no special rule needed. |
+| 23 | Branch ↔ `PLAN.md` | Branch and branch note in step 3, before any writing. |
+| 24 | Review findings | Fix (counts as an attempt) or justified under "Open items"; otherwise *not done*. |
+| 25 | `check` fails in step 6 | Step 6 refers to step 5. |
+| 26 | Sub-agent ↔ workflow | Only step 5 without commit, only its own check command, *passes* = exit 0; three return states. |
+| 27 | Mandatory review ↔ "sub-agents only with a reason" | Review is one of the reasons. |
+| 28 | `reviewer` without shell | Changes nothing; the main agent puts the diff and `check` output under `tmp/review/` (core step 6, skill `team`); `tmp/` is gitignored where `install.sh` ran. |
+| 29 | Permission rules | Core "Hooks and permissions" applies to hooks and to permission rules set by the user; `install.sh` sets no deny rule itself. |
+| 30 | DESIGN describes agent behaviour | No; §4 and §5 refer to core sections (step 5, "Terms", "End states", "Hooks and permissions"). |
+| 32 | Task fixes an error that is in the baseline | "Terms" *passes*: this error never counts as baseline. |
+| 33 | Plan approval ↔ new session | Approval is *resuming*; step 4 records `Approved: <date>` in `PLAN.md`. |
+| 34 | Sub-agent: errors outside the assignment / no check command | *not done* or *unverified* respectively (core "Sub-agents"). |
+| 35 | Blocked check command / note not writable | Check command counts as *did not run*; baseline empty, start commit = HEAD at the start of the run (core "Hooks and permissions"). |
+| 36 | Commit ↔ others' uncommitted changes | Step 5: commit only your own files. |
+| 31 | Core length | 150 lines; budget ≤ 150 (DESIGN §2.8), enforced by `v3/tests/run.sh`. |
+| 37 | Skill `clarify` (one question per answer, at most five) ↔ core step 1 (at most three questions per run) | The limit applies per run; `clarify` asks one per run. End state *waiting for answer* names both sources. |
+| 38 | `clarify` for *risky* ↔ classification only in step 2 | `clarify` is in step 4, after the classification. |
+| 39 | Teammate of an agent team ↔ main-agent rules | Core "Sub-agents" also applies to teammates; the spawn assignment begins with "You are a teammate." (skill `team`). |
+| 40 | Skill `team` ↔ setting `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` | The agent does not set it; without it, it continues working without a team. |
+| 41 | `TaskCompleted` ↔ normal sessions with a task list, review teammates, three attempts | Hook checks only with `teammate_name` and only when the working tree changed; at most two blocks per session and task. Core "Hooks and permissions": without your own file change only report and finish again. |
+| 42 | Plugin injects core ↔ core already in `AGENTS.md` | Only a current version loaded by Claude Code suppresses the injection (#50); with an older version the header line says that the injected core takes precedence. |
+| 43 | Plugin and `install.sh` at the same time | DESIGN §8: not both; `install.sh --git-only` goes with the plugin; technically secured by #51. |
+| 44 | `diagnose` "no weakened assertion" ↔ "Only when ordered" | Same rule, only repeated in the skill with a reference to the core. |
+| 45 | Teammates do not commit ↔ core step 5 "only files from your task" | The main agent also commits the files of its sub-agents and teammates (core step 5, skill `team`). |
+| 46 | Teammate: "only the check command from the assignment" ↔ `TaskCompleted` checks `check` | Skill `team` gives writing teammates a check command compatible with `check`; the teammate handles hook messages per core "Hooks and permissions". |
+| 47 | Test first ↔ skill `testing` only when verifying | Core step 5: on a behaviour change the test comes first (skill `testing`); step 6 no longer names the skill. |
+| 48 | `diagnose` without reproduction ↔ end states | No question; "End states": *not done* ("a bug to fix could not be reproduced") comes before the *done* without a file change, which applies only if the task required no change. |
+| 49 | Interview on request (`clarify` without upper limit) ↔ core step 1 | Step 1 names the case explicitly; one question per run, thus within "at most three per run". |
+| 50 | Plugin core ↔ outdated version in `AGENTS.md` or `CLAUDE.md` without import | `session-start.sh` then injects the core anyway; only a current, loaded version suppresses it. |
+| 51 | Plugin and `install.sh` at the same time | Plugin stop/guard hooks step back if the installed hooks exist and are registered in `.claude/settings.json`; the core injection depends only on #42/#50. |
+| 52 | Core size ↔ SessionStart limit of 10,000 characters | A test in `v3/tests/run.sh` checks that the injected core is < 10,000 characters. |
+| 53 | `PLAN.md` template ↔ "already contains `Approved:`" | The template does not contain the line; it is added only on approval (skill `plan-and-slice`). |
+| 54 | Answer to a question (= resuming) ↔ no working branch yet | Step 1 switches only if the earlier task has a working branch; otherwise step 3 creates one, and case 1 records the baseline because the branch was created in this run. |
+| 55 | Questions in step 1 ↔ skill `clarify` | At most three per run, with `clarify` one; `clarify` follows for *risky* in step 4 or on explicit request. |
+| 56 | Skill `deliver` ↔ end state only in step 8 | The skill presupposes no end state; what is still open goes into the PR. |
+| 57 | `reviewer` without a check command ↔ return *unverified* | *unverified* applies only to change assignments; the reviewer returns *done* or *not done*. |
+| 58 | Skills `diagnose`/`testing` ↔ `.agent-rules.json` and tests | Invariants only proposed, test deletions only when ordered (core "Only when ordered"). |
+| 59 | Test first ↔ non-testable behaviour | Core step 5 applies to testable behaviour; otherwise the report names the substitute check (skill `testing`). |
+| 60 | Stop hook message ↔ *passes* against the baseline | The hook reports neutrally ("exited with exit n") and refers to core "Terms"; the agent judges whether `check` passes. |
+| 61 | Content hash ↔ working directory | Hash and status check always run from the repo root (`git -C <root>`). |
+| 62 | `guard-git.sh` ↔ text in heredocs and messages | Only `git` in command position is checked; lines that themselves start with `git …` remain a known source of false alarms (DESIGN §5.3). |
+| 63 | Sub-agent in the plugin ↔ outdated core block in `AGENTS.md` | The sub-agent excerpt carries the same precedence sentence as the main agent's. |
+| 64 | Skill `clarify` for *small*/*normal* | The result comes before the slice list from step 4 and in the report; `PLAN.md` only for *risky*. |
+| 65 | `/clear` with a new session ID ↔ stop check | `session-start.sh` creates a start entry if none exists yet for the session. |
 
-## B. Szenarien
+## B. Scenarios
 
-| Szenario | Weg | Ende |
-|----------|-----|------|
-| (a) Frage | 1 → 2 (3–6 entfallen) → 8. Stop-Hook: Hash gleich *H₀*, oder Block → nur im Bericht. | *done* |
-| (b) *small* | 3 (Branch, Notiz, Ausgangslage) → 4 (Scheibe = `check`) → 5 (besteht → Commit) → 6 → 8. | *done* |
-| (c) *normal*, UI, `check` vorher rot | 3: Ausgangslage rot in Notiz → 5: besteht = nur Ausgangsfehler → Commits → 6 → 8. Stop-Hook blockiert einmal; Ergebnis besteht → erneuter Stopp passiert. | *done*, Ausgangsfehler genannt |
-| (d) *risky*, ohne Nutzer | 3 → 4: `PLAN.md`, Commit (blockiert: „Open items“). Stop-Hook: Hash ohne `PLAN.md` gleich *H₀*. | *waiting for plan approval* |
-| (e) Push auf `main` angeordnet | Kein Dateiauftrag → 7 → Hook blockiert → „Open items“ mit Befehl. | *done* |
-| (f) paralleler Sub-Agent | Schritt 5 ohne Commit, eigener Prüfbefehl, Exit 0 = besteht. | Rückgabe *done* / *not done* / *unverified* |
-| (g) `reviewer` | Liest `tmp/review/`, ändert nichts. | Rückgabe *done* mit Befunden |
-| (h) Fortsetzung in neuer Session | Nutzer sagt „fortsetzen“ → 1: auf den Branch der Aufgabe wechseln (unklar → fragen), dort `PLAN.md`, Notiz, `git log`. 3: Notiz gilt. Ohne Notiz: neu mit Start = HEAD, Ausgangslage leer (Fall 2). | nach §End states |
-| (i) kein `check` | 5 committet; Stop-Hook Exit 0. | *unverified* |
-| (j) gitleaks fehlt | `pre-commit` blockiert jeden Commit → nicht ausgeführt, „Open items“. Nächste Session mit Fortsetzen: Notiz gilt, Ausgangslage unverändert; ohne Notiz leer. Nur eigene Dateien werden committet. | nach §End states, unversionierte Änderungen unter „Open items“ |
-| (k) Nutzer gibt Plan in nächster Nachricht frei | Freigabe = Fortsetzen → 1 liest `PLAN.md` und Notiz; 4 vermerkt `Approved: <date>`, committet → 5. Spätere Sessions sehen `Approved:` und warten nicht erneut. | nach §End states |
-| (l) Review-Befund, den der Agent nicht teilt | Schritt 6: begründet unter „Open items“. | *done* (wenn alles besteht) |
-| (m) Nutzer nennt bestehenden Branch mit eigenen, uncommitteten Änderungen | 3: Branch des Nutzers; nicht fortsetzen, aber `git status` schmutzig → Fall 2, Ausgangslage leer → *passes* nur Exit 0; vorbestehende Fehler → Schritt 5 Zeile 2. | *not done* mit Fehlern unter „Open items“, oder *done* bei Exit 0 |
-| (n) `check` überschreitet `check_timeout_s` | *did not run* → Schritt 5 committet; Stop-Hook blockiert einmal → Prüfergebnis „nicht gelaufen“. | *unverified* (letzte Ausführung) |
+| Scenario | Path | End |
+|----------|------|-----|
+| (a) Question | 1 → 2 (3–6 skipped) → 8. Stop hook: hash equals *H₀*, or block → only in the report. | *done* |
+| (b) *small* | 3 (branch, note, baseline) → 4 (slice = `check`) → 5 (passes → commit) → 6 → 8. | *done* |
+| (c) *normal*, UI, `check` red before | 3: red baseline in the note → 5: passes = only baseline errors → commits → 6 → 8. Stop hook blocks once; result passes → the next stop goes through. | *done*, baseline errors named |
+| (d) *risky*, without a user | 3 → 4: `PLAN.md`, commit (blocked: "Open items"). Stop hook: hash without `PLAN.md` equals *H₀*. | *waiting for plan approval* |
+| (e) Push to `main` ordered | No file task → 7 → hook blocks → "Open items" with the command. | *done* |
+| (f) parallel sub-agent | Step 5 without commit, its own check command, exit 0 = passes. | return *done* / *not done* / *unverified* |
+| (g) `reviewer` | Reads `tmp/review/`, changes nothing. | return *done* with findings |
+| (h) Continuation in a new session | User says "continue" → 1: switch to the task's branch (ambiguous → ask), there `PLAN.md`, note, `git log`. 3: note applies. Without a note: new with start = HEAD, baseline empty (case 2). | per "End states" |
+| (i) no `check` | 5 commits; stop hook exit 0. | *unverified* |
+| (j) gitleaks missing | `pre-commit` blocks every commit → not executed, "Open items". Next session with resuming: note applies, baseline unchanged; without a note empty. Only your own files are committed. | per "End states", uncommitted changes under "Open items" |
+| (k) User approves the plan in the next message | Approval = resuming → 1 reads `PLAN.md` and note; 4 records `Approved: <date>`, commits → 5. Later sessions see `Approved:` and do not wait again. | per "End states" |
+| (l) Review finding the agent does not share | Step 6: justified under "Open items". | *done* (if everything passes) |
+| (m) User names an existing branch with their own uncommitted changes | 3: user's branch; not resuming, but `git status` dirty → case 2, baseline empty → *passes* only exit 0; pre-existing errors → step 5 line 2. | *not done* with errors under "Open items", or *done* on exit 0 |
+| (n) `check` exceeds `check_timeout_s` | *did not run* → step 5 commits; stop hook blocks once → check result "did not run". | *unverified* (last run) |
 
-Nicht abgedeckt: ob die Werkzeuge sich wie in DESIGN §5 beschrieben verhalten, und ob Agenten
-die Regeln befolgen (DESIGN §9).
+Not covered: whether the tools behave as described in DESIGN §5, and whether agents
+follow the rules (DESIGN §9).
