@@ -1,4 +1,4 @@
-# Agent rules — core (v3, preview)
+# Agent rules — core (v3)
 
 Applies to every agent in this repository. Commands and switches live in `.agent-rules.json`
 (`check`, `check_timeout_s`, `invariants`, `protected_branches`, `deliver`); project knowledge

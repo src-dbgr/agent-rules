@@ -1,6 +1,7 @@
 # Gesetzbuch für Multi-Agenten-Softwareentwicklung — Kern
 
 > Version: 2.1.2
+> Legacy: abgelöst durch v3 (`v3/core/CORE.md`, Release 3.0.0); bleibt für bestehende Projekte gültig.
 > Diese Datei ist die **einzige** Pflichtlektüre. Alles Weitere lädst du über eine
 > berechnete Leseliste — nicht aus dem Gedächtnis, nicht geraten.
 > Nach Compaction oder Rotation liest du sie erneut (`LAW-CONTEXT`).

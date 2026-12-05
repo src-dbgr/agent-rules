@@ -3,12 +3,12 @@
   "owner": {
     "name": "agent-rules contributors"
   },
-  "description": "agent-rules: lean, tested rules for coding agents (v3 preview).",
+  "description": "agent-rules: lean, tested rules for coding agents.",
   "plugins": [
     {
       "name": "agent-rules",
       "source": "./v3",
-      "description": "agent-rules v3 (preview): core, skills, reviewer and hooks as a Claude Code plugin."
+      "description": "agent-rules v3: core, skills, reviewer and hooks as a Claude Code plugin."
     }
   ]
 }

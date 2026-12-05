@@ -8,7 +8,13 @@ Das Regelwerk verlangt für jede Änderung eine **bewusste Versionserhöhung**
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/);
 Versionierung semantisch (MAJOR.MINOR.PATCH) auf das Gesetzbuch als Ganzes.
 
-## v3 3.0.0-preview.1 — 2026-12-05 (preview; v2.1.2 stays normative)
+## v3 3.0.0 — 2026-12-05
+
+v3 is the current, normative version; v2 (2.1.2) becomes legacy and stays available. Same content
+as 3.0.0-preview.1 plus the portable `guard-git` tokenizing fix. Released before the paid evals by
+owner decision; the evals now serve as evidence (`docs/v3/DESIGN.md` §12.5).
+
+## v3 3.0.0-preview.1 — 2026-12-05
 
 Does not affect lawbook v2 (normative texts, schemas, configuration unchanged), hence no
 version bump; v3 gets its own version 3.0.0 on approval.
