@@ -1,33 +1,63 @@
 #!/usr/bin/env bash
-# agent-rules v3 — SessionStart-Hook (DESIGN §5.2)
+# agent-rules v3 — SessionStart- und SubagentStart-Hook (DESIGN §5.2, §8)
 #
-# 1. Quelle "startup": merkt HEAD und Inhalts-Hash, damit stop-check.sh erkennt, ob in dieser
-#    Session etwas geändert wurde. Führt keinen check aus.
-# 2. Mit --inject-core (Plugin-Betrieb): gibt den Kern als Kontext aus, wenn die Projekt-
-#    AGENTS.md ihn nicht schon enthält — bei jeder Quelle, also auch nach compact/clear.
+#   session-start.sh                    Quelle "startup": HEAD und Inhalts-Hash merken (für stop-check).
+#   session-start.sh --inject-core      Plugin: zusätzlich den Kern als Kontext ausgeben (startup,
+#                                       clear, compact), wenn die Projekt-AGENTS.md ihn nicht in
+#                                       aktueller Fassung enthält oder Claude Code sie nicht lädt.
+#   session-start.sh --inject-subagent  Plugin, SubagentStart: „Nie“, „Nur auf Anordnung“ und
+#                                       „Sub-Agenten“ als additionalContext an den Sub-Agenten.
 # Fehler hier halten nie etwas auf: Exit 0 in jedem Fall.
 
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
-inject=0; [ "${1:-}" = "--inject-core" ] && inject=1
+mode="${1:-}"
 # shellcheck source=agent-rules-lib.sh
 . "$here/agent-rules-lib.sh" || exit 0
+ar_plugin_shadowed && exit 0
 
 input="$(cat)"
-command -v jq >/dev/null 2>&1 || exit 0
-source_kind="$(ar_json_field "$input" '.source // "startup"')"
+core="$here/../core/CORE.md"
+root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 
-if [ $inject -eq 1 ]; then
-  root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-  core="$here/../core/CORE.md"
-  if [ -f "$core" ] && ! grep -q 'agent-rules:core:begin' "$root/AGENTS.md" 2>/dev/null; then
-    printf 'Regeln dieses Projekts (agent-rules v3, Kern):\n\n'
-    cat "$core"
+# Feld ohne jq lesen (nur für einfache String-Felder)
+field() { printf '%s' "$input" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -1; }
+
+# Enthält die Projekt-AGENTS.md den Kern in genau dieser Fassung, und lädt Claude Code sie?
+core_current_in_project() {
+  local a="$root/AGENTS.md" block
+  [ -f "$a" ] && [ -f "$core" ] || return 1
+  block="$(awk '/agent-rules:core:begin/{f=1;next} /agent-rules:core:end/{f=0} f' "$a")"
+  [ "$block" = "$(cat "$core")" ] || return 1
+  if [ -f "$root/CLAUDE.md" ] || [ -f "$root/CLAUDE.local.md" ]; then
+    grep -qxF '@AGENTS.md' "$root/CLAUDE.md" 2>/dev/null || return 1
   fi
-fi
+  return 0
+}
 
-[ "$source_kind" = "startup" ] || exit 0
-sid="$(ar_json_field "$input" '.session_id // empty')"
+case "$mode" in
+  --inject-subagent)
+    command -v jq >/dev/null 2>&1 || exit 0
+    [ -f "$core" ] || exit 0
+    ctx="$(awk '/^## Nie$/{f=1} /^## Projektwissen$/{f=0} f' "$core")"
+    jq -n --arg c "Regeln dieses Projekts (agent-rules v3, Auszug für Sub-Agenten):
+
+$ctx" '{hookSpecificOutput:{hookEventName:"SubagentStart", additionalContext:$c}}'
+    exit 0 ;;
+  --inject-core)
+    src="$(field source)"; src="${src:-startup}"
+    case "$src" in
+      startup|clear|compact)
+        if [ -f "$core" ] && ! core_current_in_project; then
+          printf 'agent-rules v3 — Kern:\n\n'
+          cat "$core"
+        fi ;;
+    esac ;;
+esac
+
+# Start-Eintrag für stop-check.sh (nur bei startup)
+[ "$(field source)" = "startup" ] || [ -z "$(field source)" ] || exit 0
+sid="$(field session_id | tr -cd 'A-Za-z0-9_.-')"
 [ -n "$sid" ] || exit 0
 git rev-parse --verify -q HEAD >/dev/null 2>&1 || exit 0
 dir="$(ar_state_dir)" || exit 0

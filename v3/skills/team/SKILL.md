@@ -19,6 +19,9 @@ Nur auf ausdrücklichen Wunsch des Nutzers (Kern §Sub-Agenten), und nur für:
 
 Nicht für sequenzielle Arbeit, nicht für Änderungen an denselben Dateien, nicht für Routine.
 
+Achtung: Bei eingeschalteten Agent Teams kann Claude Code jeden *benannten* Sub-Agenten (z. B.
+`reviewer`) als Teammate starten. Das zählt als Team: nur auf Wunsch des Nutzers.
+
 ## Voraussetzung
 
 `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` muss gesetzt sein. Ist es nicht gesetzt, sag das dem
@@ -31,14 +34,19 @@ Modus (`-p`) gibt es keine Teams.
    (Kern §Sub-Agenten), mit: Ziel, erlaubtem Bereich
    (Dateien), Prüfbefehl, Ausgabeformat, Fertig-Kriterium. Teammates erben deinen Kontext
    nicht — alles Nötige steht im Auftrag.
-2. Teammates mit Schreibauftrag bekommen disjunkte Dateien. Review-Teammates ändern nichts.
+2. Teammates mit Schreibauftrag bekommen disjunkte Dateien und einen Prüfbefehl, der mit `check`
+   vereinbar ist. Review-Teammates ändern nichts; für sie eignet sich der Agent-Typ `reviewer`.
 3. Aufgaben in der gemeinsamen Liste so schneiden, dass jede für sich prüfbar ist.
 
 ## Führen und Abschließen
 
 - Du bleibst Hauptagent im Sinne des Kerns: Einstufen, Planen, Commits, Liefern, Bericht.
-- Eine Team-Aufgabe gilt erst als erledigt, wenn ihr Prüfbefehl besteht. Der installierte
-  `TaskCompleted`-Hook prüft `check`, wenn Dateien geändert wurden.
+- Warte auf die Rückgaben der Teammates, bevor du zusammenführst; starte nicht selbst parallel
+  dieselbe Arbeit.
+- Eine Team-Aufgabe gilt erst als erledigt, wenn ihr Prüfbefehl besteht. Der `TaskCompleted`-Hook
+  prüft zusätzlich `check`, wenn der gemeinsame Arbeitsbaum geändert ist (höchstens zwei Meldungen
+  je Aufgabe); Teammates reagieren darauf nach Kern §Hooks und Berechtigungen.
+- Teammates committen nicht; du committest ihre Dateien (Kern Schritt 5).
 - Teammates führen nichts aus „Nur auf Anordnung“ aus; ihre Rechte sind deine.
 - Am Ende: Teammates beenden, Ergebnisse zusammenführen, `check` und Invarianten selbst
   ausführen, Endzustand nach Kern §Endzustände.

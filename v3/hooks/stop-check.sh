@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # agent-rules v3 — Stop- und TaskCompleted-Hook (DESIGN §5.2)
 #
-# TaskCompleted (Agent Teams): check muss bestehen; höchstens zwei Blocks je Aufgabe.
+# TaskCompleted: nur in Agent-Teams (teammate_name) und nur bei geändertem Arbeitsbaum;
+# höchstens zwei Blocks je Session und Aufgabe, der Zähler fällt bei Grün weg.
 #
 # Erste zutreffende Zeile gilt:
 #   stop_hook_active gesetzt                         → durchlassen
@@ -29,25 +30,32 @@ trap 'log "interner Fehler in Zeile $LINENO — durchgelassen"; exit 0' ERR
 
 input="$(cat)"
 command -v jq >/dev/null 2>&1 || { log "jq fehlt — Hook inaktiv"; exit 0; }
+ar_plugin_shadowed && exit 0
 dir="$(ar_state_dir)" || exit 0
+mkdir -p "$dir"
 event="$(ar_json_field "$input" '.hook_event_name // "Stop"')"
+sid="$(ar_json_field "$input" '.session_id // empty' | tr -cd 'A-Za-z0-9_.-')"
 
 if [ "$event" = "TaskCompleted" ]; then
-  # Agent-Team: Aufgabe erst abschließen, wenn check besteht; höchstens zweimal je Aufgabe blocken.
-  tid="$(ar_json_field "$input" '.task_id // empty' | tr -c 'A-Za-z0-9_.-' '_')"
+  # Nur in Agent-Teams (teammate_name gesetzt); normale Aufgabenlisten bleiben unberührt.
+  [ -n "$(ar_json_field "$input" '.teammate_name // empty')" ] || exit 0
+  tid="$(ar_json_field "$input" '.task_id // empty' | tr -cd 'A-Za-z0-9_.-')"
   [ -n "$tid" ] || exit 0
-  mkdir -p "$dir"
-  n="$(cat "$dir/task-$tid" 2>/dev/null || echo 0)"
-  if [ "$n" -ge 2 ]; then log "Aufgabe $tid nach zwei Blocks durchgelassen"; exit 0; fi
+  key="${sid:-none}-$tid"
+  # Nur wenn der gemeinsame Arbeitsbaum geändert ist (Teammates committen nicht).
+  [ -n "$(git status --porcelain -- . ':(exclude)PLAN.md' ':(exclude)PROGRESS.md' ':(exclude)tmp')" ] || exit 0
+  n="$(cat "$dir/task-$key" 2>/dev/null || echo 0)"
+  if [ "$n" -ge 2 ]; then log "Aufgabe $key nach zwei Blocks durchgelassen"; exit 0; fi
+  out="$dir/check-output-task-$key.txt"
 else
   [ "$(ar_json_field "$input" '.stop_hook_active // false')" = "true" ] && exit 0
-  sid="$(ar_json_field "$input" '.session_id // empty')"
   rec="$dir/${sid:-none}"
   if [ -z "$sid" ] || [ ! -f "$rec" ]; then log "kein Start-Eintrag für Session ${sid:-?}"; exit 0; fi
   start_head="$(sed -n 1p "$rec")"; start_hash="$(sed -n 2p "$rec")"
   git cat-file -e "$start_head^{commit}" 2>/dev/null || { log "Start-HEAD unbekannt"; exit 0; }
   now_hash="$(ar_content_hash "$start_head")"
   [ "$now_hash" = "$start_hash" ] && exit 0
+  out="$dir/check-output-$sid.txt"
 fi
 
 root="$(git rev-parse --show-toplevel)"
@@ -57,12 +65,14 @@ check="$(jq -r '.check // empty' "$cfg")"
 [ -n "$check" ] || exit 0
 timeout_s="$(jq -r '.check_timeout_s // 300' "$cfg")"
 
-out="$dir/check-output.txt"
 rc=0
 (cd "$root" && perl -e 'alarm shift; exec @ARGV' "$timeout_s" bash -c "$check") > "$out" 2>&1 || rc=$?
 
-[ $rc -eq 0 ] && exit 0
-if [ "$event" = "TaskCompleted" ]; then echo $(( n + 1 )) > "$dir/task-$tid"; fi
+if [ $rc -eq 0 ]; then
+  [ "$event" = "TaskCompleted" ] && rm -f "$dir/task-$key"
+  exit 0
+fi
+if [ "$event" = "TaskCompleted" ]; then echo $(( n + 1 )) > "$dir/task-$key"; fi
 
 case $rc in
   142) reason="nicht gelaufen: Zeitüberschreitung nach ${timeout_s} s" ;;
@@ -71,7 +81,7 @@ case $rc in
 esac
 {
   if [ "$event" = "TaskCompleted" ]; then
-    printf 'agent-rules task-check: Die Aufgabe ist erst erledigt, wenn `check` besteht; er ist %s.\n' "$reason"
+    printf 'agent-rules task-check: Der gemeinsame Arbeitsbaum ist geändert, und `check` ist %s. Die Aufgabe gilt erst als erledigt, wenn er besteht (höchstens zwei solche Meldungen je Aufgabe).\n' "$reason"
   else
     printf 'agent-rules stop-check: In dieser Session wurden Dateien geändert, und `check` ist %s.\n' "$reason"
   fi

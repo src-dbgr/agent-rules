@@ -26,6 +26,7 @@ Versions-Bump; v3 bekommt bei seiner Freigabe eine eigene Version 3.0.0.
 - `TaskCompleted`-Hook für Agent Teams; `install.sh --git-only`.
 - Regelbudget als Test (Kern ≤ 150 Zeilen, Skills ≤ 300 Zeilen) und Skill-Auslöse-Evals (`v3/evals/run.sh skills`).
 - `docs/v3/DESIGN.md` §13: Abgleich mit verbreiteten Regelwerken (Dez. 2026).
+- Nach unabhängigem Review: Test zuerst im Kern (Schritt 5); `TaskCompleted` nur im Team und nur bei Änderung; Kern-Einspielung robust (veraltete Fassung, fehlender Import, 10.000-Zeichen-Grenze) und `SubagentStart` für Sub-Agenten; Plugin-Hooks treten bei installierten Hooks zurück.
 
 ### Changed
 - `manifest.json`: `v3/**` ist aus dem v2-Prüfumfang ausgenommen.

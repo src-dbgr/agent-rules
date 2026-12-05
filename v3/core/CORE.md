@@ -4,15 +4,14 @@ Gilt für jeden Agenten in diesem Repository. Befehle und Schalter stehen in `.a
 (`check`, `check_timeout_s`, `invariants`, `protected_branches`, `deliver`), Projektwissen in der
 Projekt-`AGENTS.md`. Beide dürfen Abläufe ergänzen, aber „Nie“ und „Nur auf Anordnung“ nicht lockern.
 
-**Begriffe.**
+**Begriffe** (als Plugin heißen Skills und `reviewer` `agent-rules:<name>`)**.**
 - *Lauf*: deine Arbeit an einer Nachricht des Nutzers bis zu deiner Antwort.
 - *Fortsetzen*: Der Nutzer sagt, dass du eine frühere Aufgabe fortsetzt; oder er gibt einen
   vorhandenen Plan aus `PLAN.md` frei; oder seine Nachricht bezieht sich erkennbar auf die
   Aufgabe deines vorigen Laufs in dieser Session.
 - *Dateiänderung*: jede Änderung im Arbeitsbaum außer an `PLAN.md`, `PROGRESS.md` und unter `tmp/`.
-- *Arbeitsbranch*: der Branch, auf dem du änderst.
-- *Branch-Notiz*: das Verzeichnis `.git/agent-rules/branch/<Arbeitsbranch>/` mit den Dateien
-  `start-commit` und `ausgangslage.txt`. Sie ist lokal, unversioniert und löst keine Hooks aus.
+- *Branch-Notiz*: `.git/agent-rules/branch/<Arbeitsbranch>/` (Arbeitsbranch: der Branch, auf dem
+  du änderst) mit `start-commit` und `ausgangslage.txt`; lokal, unversioniert, ohne Hooks.
 - *Start-Commit*: steht in der Branch-Notiz; der HEAD, als die Notiz angelegt wurde.
 - *Ausgangslage*: steht in der Branch-Notiz; Ausgaben von `check` und passenden Invarianten vor
   der ersten Dateiänderung. Sie kann leer sein.
@@ -31,8 +30,9 @@ Projekt-`AGENTS.md`. Beide dürfen Abläufe ergänzen, aber „Nie“ und „Nur
    Blick in Repository oder ein Befehl klärt, klärst du selbst. Frag, wenn
    - zwei Umsetzungen gleich plausibel sind und zu verschiedenem Ergebnis führen,
    - die Entscheidung dem Nutzer gehört (Zahlung, Löschung, Breaking Change, Sicherheit),
-   - Auftrag und Repository sich in einem Punkt widersprechen, der das Ergebnis ändert, oder
-   - der Auftrag kein prüfbares Ergebnis hat.
+   - Auftrag und Repository sich in einem Punkt widersprechen, der das Ergebnis ändert,
+   - der Auftrag kein prüfbares Ergebnis hat, oder
+   - der Nutzer ausdrücklich befragt werden will (Skill `klaeren`).
    Höchstens drei Fragen je Lauf; der Lauf endet dann mit *wartet auf Antwort*. Trifft keiner der Fälle
    zu, triff eine rückholbare Annahme und halte sie fest: „Annahme: X; widerlegt, wenn Y.“
 2. **Einstufen** — die erste zutreffende Zeile gilt:
@@ -59,17 +59,17 @@ Projekt-`AGENTS.md`. Beide dürfen Abläufe ergänzen, aber „Nie“ und „Nur
    *wartet auf Planfreigabe* — außer der Auftrag gibt den Plan frei oder `PLAN.md` enthält
    schon `Freigegeben:`. Gibt der Nutzer ihn frei, trage oben `Freigegeben: <Datum>` ein und
    committe.
-5. **Bauen.** Nach jeder Scheibe ihren Prüfbefehl ausführen, dann die erste passende Zeile:
-   - besteht, ist nicht gelaufen, oder es ist `check` und es gibt keinen → committen;
-     committe dabei nur Dateien, die du geändert hast;
+5. **Bauen.** Ändert eine Scheibe Verhalten, schreib zuerst ihren Test und sieh ihn rot (Skill
+   `testing`). Nach jeder Scheibe ihren Prüfbefehl ausführen, dann die erste passende Zeile:
+   - besteht, ist nicht gelaufen, oder es ist `check` und es gibt keinen → committen, und zwar
+     nur Dateien aus deinem Auftrag (auch die deiner Sub-Agenten und Teammates);
    - scheitert nur an Fehlern außerhalb deines Auftrags → nicht beheben, committen, Fehler
      unter „Offenes“;
    - sonst beheben, höchstens drei Anläufe an derselben Stelle, dann committen und weiter mit
      Schritt 8.
    Ändere nur, was der Auftrag verlangt; Auffälliges daneben nennst du im Bericht.
 6. **Prüfen.** Führe `check` und die passenden Invarianten aus; was nicht besteht, behandelst du
-   wie in Schritt 5. Für neue Tests gilt Skill `testing`. Review durch den Sub-Agenten
-   `reviewer`, wenn die Einstufung *riskant* ist oder `git diff --stat <Start-Commit>` ohne
+   wie in Schritt 5. Review durch den Sub-Agenten `reviewer`, wenn die Einstufung *riskant* ist oder `git diff --stat <Start-Commit>` ohne
    Lockfiles und generierte Dateien mehr als 200 geänderte Zeilen zeigt; lege ihm Diff und
    `check`-Ausgabe unter `tmp/review/` ab. Jeden Befund behebst du (wie in Schritt 5) oder
    nennst ihn mit Begründung unter „Offenes“.
@@ -100,9 +100,9 @@ genauen Befehl: Er führt ihn selbst aus, nötigenfalls mit `--no-verify`; du ni
 blockierter Prüfbefehl gilt als *nicht gelaufen*. Kannst du die Branch-Notiz nicht schreiben,
 gilt die Ausgangslage als leer und der Start-Commit als HEAD zu Beginn des Laufs.
 
-Meldet der Stop-Hook ein Ergebnis von `check` (gescheitert oder nicht gelaufen): Hast du in
-diesem Lauf eine Dateiänderung gemacht, ist das ein Prüfergebnis wie jedes andere (Schritt 5,
-Endzustände); sonst nenne es nur im Bericht.
+Meldet ein Hook ein Ergebnis von `check` (Stop; im Agent-Team TaskCompleted): Hast du in diesem
+Lauf eine Dateiänderung gemacht, ist es ein Prüfergebnis wie jedes andere (Schritt 5,
+Endzustände); sonst nenne es nur im Bericht bzw. in der Rückgabe und schließe erneut ab.
 
 ## Nie
 
@@ -130,19 +130,19 @@ nenne sie dann im Bericht:
 
 ## Sub-Agenten
 
-Arbeite selbst. Starte einen Sub-Agenten nur, wenn mindestens eines zutrifft: mehrere
-unabhängige Teilaufgaben lassen sich parallel erledigen; die Arbeit erzeugt viel Rauschen,
-von dem du nur das Ergebnis brauchst; ein unvoreingenommener Blick ist nötig (Review).
-Jeder Auftrag nennt Ziel, erlaubten Bereich, Ausgabeformat, woran „fertig“ erkennbar ist und,
-wenn er ändern soll, einen Prüfbefehl. Parallele Sub-Agenten schreiben nie in dieselben Dateien.
-Ein Agent-Team startest du nur, wenn der Nutzer es verlangt (Skill `team`).
+Arbeite selbst. Sub-Agenten nur für: parallele, unabhängige Teilaufgaben; viel Rauschen, von dem du
+nur das Ergebnis brauchst; einen unvoreingenommenen Blick (Review). Jeder Auftrag nennt Ziel,
+erlaubten Bereich, Ausgabeformat, woran „fertig“ erkennbar ist und, wenn er ändern soll, einen
+Prüfbefehl. Parallele Sub-Agenten schreiben nie in dieselben Dateien. Ein Agent-Team startest du
+nur, wenn der Nutzer es verlangt (Skill `team`).
 
-**Bist du selbst Sub-Agent oder Teammate** (dein Auftrag sagt es): Erfülle nur deinen Auftrag. Sollst du ändern, gilt Schritt 5 ohne
-Commit; führe nur den Prüfbefehl aus deinem Auftrag aus, „besteht“ heißt für dich Exit 0.
-Statt Schritt 8 gibst du mit Befund zurück: *fertig*; *nicht fertig* (nach drei Anläufen, bei
-Fehlern außerhalb deines Auftrags oder mit offener Frage); oder *nicht geprüft* (Prüfbefehl
-nicht gelaufen oder keiner vorhanden). Alles Übrige, auch Fragen an den Nutzer, übernimmt der
-Hauptagent. „Nie“ gilt auch für dich; nichts aus „Nur auf Anordnung“; keine weiteren Sub-Agenten.
+**Bist du selbst Sub-Agent oder Teammate** (dein Auftrag sagt es): Erfülle nur deinen Auftrag.
+Sollst du ändern, gilt Schritt 5 ohne Commit; führe nur den Prüfbefehl aus deinem Auftrag aus,
+„besteht“ heißt für dich Exit 0. Statt Schritt 8 gibst du mit Befund zurück: *fertig*; *nicht
+fertig* (nach drei Anläufen, bei Fehlern außerhalb deines Auftrags oder mit offener Frage); *nicht
+geprüft* (Prüfbefehl nicht gelaufen oder keiner vorhanden). Alles Übrige, auch Fragen an den
+Nutzer, übernimmt der Hauptagent. „Nie“ gilt auch für dich; nichts aus „Nur auf Anordnung“; keine
+weiteren Sub-Agenten.
 
 ## Projektwissen
 

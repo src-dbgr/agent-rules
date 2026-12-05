@@ -1,6 +1,6 @@
 ---
 name: testing
-description: Welche Tests Mehrwert haben, welche nicht, und wie Oberfläche und Leistung geprüft werden. Laden, wenn du Tests schreibst oder reviewst, oder wenn eine Änderung Oberfläche oder Leistung betrifft (Kern Schritt 6).
+description: Rot-dann-grün, welche Tests Mehrwert haben und wie Oberfläche und Leistung geprüft werden. Laden, bevor eine Scheibe Verhalten ändert (Kern Schritt 5), wenn du Tests schreibst oder reviewst, oder wenn Oberfläche oder Leistung betroffen sind.
 ---
 
 # Testen mit Mehrwert
@@ -26,6 +26,8 @@ Für jede Verhaltensänderung und jeden Fehler:
 2. Führe ihn aus und sieh ihn **rot** — aus dem erwarteten Grund, nicht wegen eines Tippfehlers.
 3. Schreibe den kleinsten Code, der ihn grün macht. Dann aufräumen, Test bleibt grün.
 4. Ein Test, den du nie rot gesehen hast, belegt nichts.
+5. Ein Test, dann der Code — nicht alle Tests vorab. Teste über die öffentliche Schnittstelle der
+   Einheit, nicht über ihre Interna.
 
 Wo das nicht geht (Oberfläche ohne Testbarkeit, Prototyp), sag es im Bericht und nenne, wie
 du stattdessen geprüft hast.

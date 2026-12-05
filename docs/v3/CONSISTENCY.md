@@ -48,10 +48,18 @@ durch. Bei jeder Änderung am Kern werden beide Teile nachgeführt.
 | 38 | `klaeren` bei *riskant* ↔ Einstufung erst in Schritt 2 | `klaeren` steht in Schritt 4, nach der Einstufung. |
 | 39 | Teammate eines Agent-Teams ↔ Hauptagent-Regeln | Kern §Sub-Agenten gilt auch für Teammates; der Spawn-Auftrag beginnt mit „Du bist Teammate.“ (Skill `team`). |
 | 40 | Skill `team` ↔ Einstellung `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` | Der Agent setzt sie nicht; ohne sie arbeitet er ohne Team weiter. |
-| 41 | `TaskCompleted` blockiert ↔ drei Anläufe | Hook blockiert höchstens zweimal je Aufgabe; danach entscheidet der Teammate nach Kern (Rückgabe *nicht fertig*). |
+| 41 | `TaskCompleted` ↔ normale Sessions mit Aufgabenliste, Review-Teammates, drei Anläufe | Hook prüft nur mit `teammate_name` und nur bei geändertem Arbeitsbaum; höchstens zwei Blocks je Session und Aufgabe. Kern §Hooks: ohne eigene Dateiänderung nur melden und erneut abschließen. |
 | 42 | Plugin spielt Kern ein ↔ Kern schon in `AGENTS.md` | `session-start.sh --inject-core` gibt nichts aus, wenn die Markierung in `AGENTS.md` steht; kein doppelter Kern. |
-| 43 | Plugin und `install.sh` zugleich | DESIGN §8: nicht beide; zum Plugin passt `install.sh --git-only`. |
+| 43 | Plugin und `install.sh` zugleich | DESIGN §8: nicht beide; zum Plugin passt `install.sh --git-only`; technisch abgesichert durch #51. |
 | 44 | `diagnose` „keine abgeschwächte Assertion“ ↔ §Nur auf Anordnung | Gleiche Regel, im Skill nur wiederholt und auf den Kern verwiesen. |
+| 45 | Teammates committen nicht ↔ Kern Schritt 5 „nur Dateien aus deinem Auftrag“ | Der Hauptagent committet auch die Dateien seiner Sub-Agenten und Teammates (Kern Schritt 5, Skill `team`). |
+| 46 | Teammate: „nur Prüfbefehl aus dem Auftrag“ ↔ `TaskCompleted` prüft `check` | Skill `team` gibt schreibenden Teammates einen mit `check` vereinbaren Prüfbefehl; Hook-Meldungen behandelt der Teammate nach Kern §Hooks. |
+| 47 | Test zuerst ↔ Skill `testing` erst beim Prüfen | Kern Schritt 5: bei Verhaltensänderung zuerst der Test (Skill `testing`); Schritt 6 nennt den Skill nicht mehr. |
+| 48 | `diagnose` ohne Reproduktion ↔ Frage-Fälle in Schritt 1 | Keine Frage: Endzustand *nicht fertig*, fehlende Bedingungen unter „Offenes“. |
+| 49 | Befragung auf Wunsch (`klaeren` ohne Obergrenze) ↔ Kern Schritt 1 | Schritt 1 nennt den Fall ausdrücklich; je Lauf eine Frage, damit innerhalb von „höchstens drei je Lauf“. |
+| 50 | Plugin-Kern ↔ veraltete Fassung in `AGENTS.md` oder `CLAUDE.md` ohne Import | `session-start.sh` spielt den Kern dann trotzdem ein; nur aktuelle, geladene Fassung unterdrückt ihn. |
+| 51 | Plugin und `install.sh` zugleich | Plugin-Hooks treten zurück, wenn `.claude/hooks/agent-rules-*.sh` im Projekt liegen (keine Doppelläufe). |
+| 52 | Kerngröße ↔ SessionStart-Grenze 10.000 Zeichen | Test in `v3/tests/run.sh` prüft eingespielten Kern < 10.000 Zeichen. |
 
 ## B. Szenarien
 

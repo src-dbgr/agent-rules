@@ -143,6 +143,8 @@ zählen auch Commits als Änderung; Plan- und Fortschrittsdateien nie.
 | `check` rot, Zeitüberschreitung oder Werkzeug fehlt | Exit 2 mit Fehlerausgabe — einmal |
 | Fehler im Hook selbst | Exit 0, Log (der Agent wird nie festgehalten) |
 
+`TaskCompleted` (Agent Teams) nutzt dasselbe Skript: nur mit `teammate_name` (normale Aufgabenlisten bleiben unberührt; fehlt das Feld auch im Team, prüft der Hook nicht), nur bei geändertem Arbeitsbaum, höchstens zwei Blocks je Session und Aufgabe, Zähler fällt bei Grün weg.
+
 Wie der Agent auf den Block reagiert, regelt Kern §Hooks und Berechtigungen; beim nächsten Stopp greift
 `stop_hook_active`. Der Hook vergleicht nicht mit der Ausgangslage — ob ein roter `check`
 „besteht“ (Kern §Begriffe), beurteilt der Agent. Langsame oder flakige Prüfungen gehören
@@ -202,7 +204,7 @@ Stelle, an der ein Projekt Push oder Pull Request dauerhaft verlangen kann (Kern
 
 Zwei Wege, nicht beide zugleich:
 
-1. **Plugin** (empfohlen für Claude Code): `.claude-plugin/marketplace.json` verweist auf `./v3`; Installation mit `/plugin marketplace add src-dbgr/agent-rules` (mit `#<tag>` versionsfest) und `/plugin install agent-rules@agent-rules`. Es bringt Skills (als `agent-rules:<name>`), `reviewer` und die Hooks aus `v3/hooks/hooks.json`; `session-start.sh --inject-core` spielt den Kern ein, solange die Projekt-`AGENTS.md` ihn nicht enthält. git-Hooks und Projektkonfiguration legt danach `bash v3/install.sh <projekt> --git-only` an.
+1. **Plugin** (empfohlen für Claude Code): `.claude-plugin/marketplace.json` verweist auf `./v3`; Installation mit `/plugin marketplace add src-dbgr/agent-rules` (mit `#<tag>` versionsfest) und `/plugin install agent-rules@agent-rules`. Es bringt Skills (als `agent-rules:<name>`), `reviewer` und die Hooks aus `v3/hooks/hooks.json`; `session-start.sh --inject-core` spielt den Kern bei `startup`, `clear` und `compact` ein (Grenze 10.000 Zeichen, per Test bewacht), außer `AGENTS.md` enthält ihn in aktueller Fassung und wird geladen; `--inject-subagent` gibt Sub-Agenten über `SubagentStart` die Abschnitte „Nie“, „Nur auf Anordnung“ und „Sub-Agenten“ mit. Liegen dieselben Hooks per `install.sh` im Projekt, treten die Plugin-Hooks zurück. `check_timeout_s` ist auf 600 s begrenzt, weil der Plugin-Stop-Hook ein festes Timeout von 660 s hat. git-Hooks und Projektkonfiguration legt danach `bash v3/install.sh <projekt> --git-only` an.
 2. **Skript:** `install.sh` wie unten — schreibt alles ins Projekt, auch für Werkzeuge ohne Plugins.
 
 

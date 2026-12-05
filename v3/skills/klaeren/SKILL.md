@@ -1,6 +1,6 @@
 ---
 name: klaeren
-description: Den Nutzer vor dem Bauen gezielt befragen, eine Frage pro Antwort, bis Ziel, Grenzen und Abnahme belegt sind. Laden bei riskanten Aufträgen, deren Ziel, Grenzen oder Abnahme nicht aus Auftrag und Repository belegbar sind, oder wenn der Nutzer ausdrücklich befragt werden will.
+description: Interview vor dem Bauen („grill me“) — den Nutzer gezielt befragen, eine Frage pro Antwort, bis Ziel, Grenzen und Abnahme belegt sind. Laden bei riskanten Aufträgen mit unklaren Anforderungen, oder wenn der Nutzer ausdrücklich befragt oder ausgefragt werden will.
 ---
 
 # Klären
@@ -30,7 +30,9 @@ steht oder ein Befehl zeigt, fragst du nicht. Halte das Gelesene fest; es fließ
 - Jede Frage bietet zwei bis vier konkrete Optionen und deine Empfehlung mit einem Satz Grund.
 - Keine Fragen, die Auftrag oder Repository beantworten; keine Geschmacksfragen ohne Wirkung
   auf die Abnahme — dort triffst du eine Annahme („Annahme: X; widerlegt, wenn Y“).
-- Höchstens fünf Fragen insgesamt. Danach entscheidest du mit dokumentierten Annahmen.
+- Höchstens fünf Fragen insgesamt — außer der Nutzer will ausdrücklich befragt werden: Dann gehst
+  du den Entscheidungsbaum Zweig für Zweig durch, bis ihr ein gemeinsames Verständnis habt oder er
+  abbricht. Fasse dabei jeden geklärten Zweig in einem Satz zusammen, bevor du weitergehst.
 - Sagt der Nutzer „entscheide du“, triffst du die empfohlene Option und notierst sie als Annahme.
 
 ## Ergebnis

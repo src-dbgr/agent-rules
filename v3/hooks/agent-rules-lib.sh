@@ -32,3 +32,11 @@ ar_content_hash() {
 ar_json_field() {  # ar_json_field <json> <jq-filter>
   printf '%s' "$1" | jq -r "$2" 2>/dev/null
 }
+
+# Plugin-Hook tritt zurück, wenn dieselben Hooks per install.sh im Projekt liegen (keine Doppelläufe).
+ar_plugin_shadowed() {
+  [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] || return 1
+  case "$(cd "$(dirname "${BASH_SOURCE[1]:-$0}")" && pwd)" in "$CLAUDE_PLUGIN_ROOT"*) ;; *) return 1 ;; esac
+  local root; root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+  [ -f "$root/.claude/hooks/agent-rules-stop-check.sh" ]
+}

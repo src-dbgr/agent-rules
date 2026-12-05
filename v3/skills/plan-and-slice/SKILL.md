@@ -19,6 +19,9 @@ Freigegeben: <leer, bis der Nutzer freigibt; dann Datum>
 ## Auftrag
 <ein bis drei Sätze, in den Worten des Nutzers>
 
+## Geklärt
+<nur nach Skill `klaeren`: Ziel, Abnahme mit Befehl, Grenzen, Entscheidungen des Nutzers>
+
 ## Einstufung
 riskant — <welches Merkmal aus Kern Schritt 2 und warum>
 

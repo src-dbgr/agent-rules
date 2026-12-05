@@ -1,6 +1,9 @@
 {
   "name": "agent-rules",
-  "owner": { "name": "agent-rules contributors" },
+  "owner": {
+    "name": "agent-rules contributors"
+  },
+  "description": "agent-rules: schlanke, geprüfte Regeln für Coding-Agenten (v3-Vorschau).",
   "plugins": [
     {
       "name": "agent-rules",

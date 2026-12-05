@@ -210,26 +210,48 @@ if command -v jq >/dev/null 2>&1; then
   printf '{ "rules_version": "3.0.0" }\n' > .agent-rules.json
   expect 0 "$(stop s5)" "ohne check"
 
-  # TaskCompleted (Agent Teams): check muss bestehen, höchstens zwei Blocks je Aufgabe
+  # TaskCompleted: nur im Agent-Team (teammate_name), nur bei geändertem Baum, Zähler je Session+Aufgabe
   printf '{ "rules_version": "3.0.0", "check": "test ! -f bad.flag" }\n' > .agent-rules.json
-  task() { printf '{"hook_event_name":"TaskCompleted","session_id":"t","task_id":"%s"}' "$1" | bash "$H/stop-check.sh" 2>"$work/stop.err"; echo $?; }
+  git checkout -q x.txt; git add .agent-rules.json && git -c core.hooksPath=/dev/null commit -q -m cfg2
+  task() { local tm=',"teammate_name":"dev"'; [ "${3:-}" = solo ] && tm=''
+    printf '{"hook_event_name":"TaskCompleted","session_id":"%s","task_id":"%s"%s}' "$1" "$2" "$tm" | bash "$H/stop-check.sh" 2>"$work/stop.err"; echo $?; }
   touch bad.flag
-  expect 2 "$(task 7)" "TaskCompleted, check rot (1)"
+  expect 0 "$(task t 7)" "TaskCompleted ohne Änderung am Baum"
+  echo u >> x.txt
+  expect 0 "$(task t 7 solo)" "TaskCompleted außerhalb eines Teams"
+  expect 2 "$(task t 7)" "TaskCompleted, check rot (1)"
   grep -q 'task-check' "$work/stop.err" && ok || bad "TaskCompleted-Meldung fehlt"
-  expect 2 "$(task 7)" "TaskCompleted, check rot (2)"
-  expect 0 "$(task 7)" "TaskCompleted nach zwei Blocks"
+  expect 2 "$(task t 7)" "TaskCompleted, check rot (2)"
+  expect 0 "$(task t 7)" "TaskCompleted nach zwei Blocks"
+  expect 2 "$(task t2 7)" "gleiche Aufgaben-ID in neuer Session wird wieder geprüft"
   rm bad.flag
-  expect 0 "$(task 8)" "TaskCompleted, check grün"
-  expect 0 "$(printf '{"hook_event_name":"TaskCompleted"}' | bash "$H/stop-check.sh" 2>/dev/null; echo $?)" "TaskCompleted ohne task_id"
+  expect 0 "$(task t3 8)" "TaskCompleted, check grün"
+  [ ! -f "$(git rev-parse --absolute-git-dir)/agent-rules/session/task-t3-8" ] && ok || bad "Zähler bleibt nach Grün liegen"
+  git checkout -q x.txt
 
-  # session-start --inject-core (Plugin-Betrieb)
-  out="$(printf '{"session_id":"i1","source":"compact"}' | bash "$H/session-start.sh" --inject-core)"
-  printf '%s' "$out" | grep -q '## Endzustände' && ok || bad "Kern wird ohne Marker in AGENTS.md nicht eingespielt"
-  printf '<!-- agent-rules:core:begin -->\n' > AGENTS.md
-  out="$(printf '{"session_id":"i2","source":"startup"}' | bash "$H/session-start.sh" --inject-core)"
-  [ -z "$out" ] && ok || bad "Kern wird trotz Marker in AGENTS.md doppelt eingespielt"
+  # session-start: Kern einspielen (Plugin), veraltete Fassung, SubagentStart, Größe
+  inj() { printf '{"session_id":"%s","source":"%s"}' "$1" "$2" | bash "$H/session-start.sh" --inject-core; }
+  out="$(inj i1 compact)"
+  printf '%s' "$out" | grep -q '## Endzustände' && ok || bad "Kern wird ohne AGENTS.md nicht eingespielt"
+  n_chars="$(printf '%s' "$out" | python3 -I -c 'import sys; print(len(sys.stdin.read()))' 2>/dev/null || printf '%s' "$out" | wc -m | tr -d ' ')"
+  [ "$n_chars" -lt 10000 ] && ok || bad "eingespielter Kern hat $n_chars Zeichen (Grenze 10.000)"
+  [ -z "$(inj i3 resume)" ] && ok || bad "Kern wird bei resume erneut eingespielt"
+  { echo '<!-- agent-rules:core:begin -->'; cat "$here/core/CORE.md"; echo '<!-- agent-rules:core:end -->'; } > AGENTS.md
+  [ -z "$(inj i2 startup)" ] && ok || bad "Kern wird trotz aktueller Fassung in AGENTS.md eingespielt"
   [ -f "$(git rev-parse --absolute-git-dir)/agent-rules/session/i2" ] && ok || bad "startup schreibt keinen Start-Eintrag"
   [ ! -f "$(git rev-parse --absolute-git-dir)/agent-rules/session/i1" ] && ok || bad "compact schreibt einen Start-Eintrag"
+  printf '# Projekt\n' > CLAUDE.md
+  inj i4 startup | grep -q '## Endzustände' && ok || bad "Kern fehlt, obwohl CLAUDE.md AGENTS.md nicht einbindet"
+  rm CLAUDE.md
+  { echo '<!-- agent-rules:core:begin -->'; echo 'alte Fassung'; echo '<!-- agent-rules:core:end -->'; } > AGENTS.md
+  inj i5 startup | grep -q '## Endzustände' && ok || bad "veraltete Fassung in AGENTS.md unterdrückt den Kern"
+  sub="$(printf '{"session_id":"s","agent_type":"Explore"}' | bash "$H/session-start.sh" --inject-subagent)"
+  printf '%s' "$sub" | jq -e '.hookSpecificOutput.hookEventName == "SubagentStart" and (.hookSpecificOutput.additionalContext | test("## Nie") and test("## Sub-Agenten"))' >/dev/null && ok || bad "SubagentStart liefert keinen gültigen Kontext"
+  # Plugin tritt zurück, wenn dieselben Hooks per install.sh im Projekt liegen
+  mkdir -p .claude/hooks && touch .claude/hooks/agent-rules-stop-check.sh
+  out="$(printf '{"session_id":"p","source":"startup"}' | CLAUDE_PLUGIN_ROOT="$here" CLAUDE_PROJECT_DIR="$PWD" bash "$H/session-start.sh" --inject-core)"
+  [ -z "$out" ] && ok || bad "Plugin-Hook läuft trotz installierter Hooks"
+  rm -rf .claude
   rm -f AGENTS.md
   cd "$work/repo"
 fi

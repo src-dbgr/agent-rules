@@ -23,6 +23,13 @@ trap 'printf "agent-rules guard-git: interner Fehler in Zeile %s — vorsichtsha
 
 input="$(cat)"
 
+# Plugin-Hook tritt zurück, wenn dieselbe Prüfung per install.sh im Projekt liegt (keine Doppelläufe).
+if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then
+  case "$(cd "$(dirname "$0")" && pwd)" in
+    "$CLAUDE_PLUGIN_ROOT"*) [ -f "${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/agent-rules-guard-git.sh" ] && exit 0 ;;
+  esac
+fi
+
 # --- Befehl aus dem Hook-JSON lesen --------------------------------------------------------
 extract() {
   if command -v jq >/dev/null 2>&1; then
