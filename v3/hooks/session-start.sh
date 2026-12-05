@@ -14,7 +14,6 @@ here="$(cd "$(dirname "$0")" && pwd)"
 mode="${1:-}"
 # shellcheck source=agent-rules-lib.sh
 . "$here/agent-rules-lib.sh" || exit 0
-ar_plugin_shadowed && exit 0
 
 input="$(cat)"
 core="$here/../core/CORE.md"
@@ -40,7 +39,9 @@ case "$mode" in
     command -v jq >/dev/null 2>&1 || exit 0
     [ -f "$core" ] || exit 0
     ctx="$(awk '/^## Nie$/{f=1} /^## Projektwissen$/{f=0} f' "$core")"
-    jq -n --arg c "Regeln dieses Projekts (agent-rules v3, Auszug für Sub-Agenten):
+    jq -n --arg c "Regeln dieses Projekts (agent-rules v3, Auszug für Sub-Agenten). Schritt 5 heißt hier:
+nach jeder Änderung deinen Prüfbefehl ausführen und bei Rot beheben, höchstens drei Anläufe.
+Schritt 8 heißt: Abschlussbericht — den übernimmt der Hauptagent.
 
 $ctx" '{hookSpecificOutput:{hookEventName:"SubagentStart", additionalContext:$c}}'
     exit 0 ;;
@@ -49,7 +50,7 @@ $ctx" '{hookSpecificOutput:{hookEventName:"SubagentStart", additionalContext:$c}
     case "$src" in
       startup|clear|compact)
         if [ -f "$core" ] && ! core_current_in_project; then
-          printf 'agent-rules v3 — Kern:\n\n'
+          printf 'agent-rules v3 — Kern (gilt vor einem älteren Kern-Block in AGENTS.md):\n\n'
           cat "$core"
         fi ;;
     esac ;;

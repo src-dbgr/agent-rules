@@ -35,7 +35,8 @@ Modus (`-p`) gibt es keine Teams.
    (Dateien), Prüfbefehl, Ausgabeformat, Fertig-Kriterium. Teammates erben deinen Kontext
    nicht — alles Nötige steht im Auftrag.
 2. Teammates mit Schreibauftrag bekommen disjunkte Dateien und einen Prüfbefehl, der mit `check`
-   vereinbar ist. Review-Teammates ändern nichts; für sie eignet sich der Agent-Typ `reviewer`.
+   vereinbar ist. Review-Teammates ändern nichts; für sie eignet sich der Agent-Typ `reviewer` —
+   lege ihm vorher Diff und `check`-Ausgabe unter `tmp/review/` ab (Kern Schritt 6).
 3. Aufgaben in der gemeinsamen Liste so schneiden, dass jede für sich prüfbar ist.
 
 ## Führen und Abschließen

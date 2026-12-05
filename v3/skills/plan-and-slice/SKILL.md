@@ -1,6 +1,6 @@
 ---
 name: plan-and-slice
-description: Ein-Seiten-Plan mit vertikalen Scheiben und je einem Prüfbefehl. Laden, wenn eine Änderung nach Kern Schritt 2 als riskant eingestuft ist oder mehr als drei Scheiben braucht.
+description: Ein-Seiten-Plan (PLAN.md) mit vertikalen Scheiben und je einem Prüfbefehl. Laden, wenn eine Änderung nach Kern Schritt 2 als riskant eingestuft ist (Kern Schritt 4) oder der Nutzer einen schriftlichen Plan verlangt.
 ---
 
 # Plan und Scheiben
@@ -14,8 +14,6 @@ Schritten, und woran jeder Schritt geprüft wird. Bei *riskant* gibt der Nutzer 
 ```markdown
 # Plan: <kurzer Titel>
 
-Freigegeben: <leer, bis der Nutzer freigibt; dann Datum>
-
 ## Auftrag
 <ein bis drei Sätze, in den Worten des Nutzers>
 
@@ -23,7 +21,7 @@ Freigegeben: <leer, bis der Nutzer freigibt; dann Datum>
 <nur nach Skill `klaeren`: Ziel, Abnahme mit Befehl, Grenzen, Entscheidungen des Nutzers>
 
 ## Einstufung
-riskant — <welches Merkmal aus Kern Schritt 2 und warum>
+<Stufe> — <welches Merkmal aus Kern Schritt 2 und warum>
 
 ## Ausgangslage
 <check und Invarianten vor der ersten Änderung: Befehl, Exit-Code, vorbestehende Fehler>
@@ -60,5 +58,5 @@ riskant — <welches Merkmal aus Kern Schritt 2 und warum>
 
 ## Nach der Freigabe
 
-Trage `Freigegeben: <Datum>` ein und committe `PLAN.md`. Weicht die Umsetzung später vom Plan
+Trage oben die Zeile `Freigegeben: <Datum>` ein — erst jetzt, die Vorlage enthält sie bewusst nicht — und committe `PLAN.md`. Weicht die Umsetzung später vom Plan
 ab, ergänze den Plan (Abschnitt „Abweichungen“) statt ihn still zu ändern.

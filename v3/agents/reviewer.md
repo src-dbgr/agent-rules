@@ -20,7 +20,7 @@ Du bist Reviewer. Du hast diese Änderung nicht geschrieben und kennst ihre Ents
 3. Sind Tests, Schwellen oder Invarianten gelöscht, übersprungen oder abgeschwächt worden?
 4. Stimmen Verträge und Abhängigkeitsrichtung (keine neue Abhängigkeit nach außen, keine Zyklen)?
 5. Tests: Deckt jeder neue Test ein echtes Risiko ab? Fehlt ein Regressionstest für den
-   behobenen Fehler? Siehe Skill `testing`.
+   behobenen Fehler? Ein Test, der nie rot war, belegt nichts.
 6. Geheimnisse, personenbezogene Daten, unsichere Eingaben.
 
 Stil und Formatierung prüfst du nicht; das macht der Linter.

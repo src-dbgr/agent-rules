@@ -81,13 +81,13 @@ case $rc in
 esac
 {
   if [ "$event" = "TaskCompleted" ]; then
-    printf 'agent-rules task-check: Der gemeinsame Arbeitsbaum ist geändert, und `check` ist %s. Die Aufgabe gilt erst als erledigt, wenn er besteht (höchstens zwei solche Meldungen je Aufgabe).\n' "$reason"
+    printf 'agent-rules task-check: Der gemeinsame Arbeitsbaum ist geändert, und `check` ist %s (höchstens zwei solche Meldungen je Aufgabe).\n' "$reason"
   else
     printf 'agent-rules stop-check: In dieser Session wurden Dateien geändert, und `check` ist %s.\n' "$reason"
   fi
   printf 'Befehl: %s\n' "$check"
   printf -- '--- letzte Zeilen der Ausgabe ---\n'
   tail -n 40 "$out"
-  printf -- '---\nWeiter nach Kern §Hooks und Berechtigungen und §Endzustände: beheben, oder als nicht fertig / nicht geprüft berichten. Zeigt check nur Fehler aus der Ausgangslage, besteht er.\n'
+  printf -- '---\nWeiter nach Kern §Hooks und Berechtigungen: Hast du in diesem Lauf Dateien geändert, ist das ein Prüfergebnis (beheben, oder als nicht fertig / nicht geprüft berichten); sonst nur melden und erneut abschließen.\n'
 } >&2
 exit 2

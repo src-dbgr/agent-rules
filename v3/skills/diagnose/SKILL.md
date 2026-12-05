@@ -42,7 +42,8 @@ von rot auf grün bringt — und das Zurücknehmen dieser Änderung ihn wieder r
 
 - Behebe die Ursache, nicht das Symptom. Kein `try/catch` um den Fehler, kein längerer Timeout,
   keine abgeschwächte Assertion (Kern §Nur auf Anordnung).
-- Der Reproduktionsbefehl wird zum Regressionstest bzw. zur Invariante, wo es sinnvoll ist.
+- Der Reproduktionsbefehl wird zum Regressionstest. Passt er besser als Invariante, schlage das
+  im Bericht vor; `.agent-rules.json` ändert nur, wer es anordnet (Kern §Nur auf Anordnung).
 - Suche nach demselben Muster an anderen Stellen; nenne Funde im Bericht, statt sie ungefragt
   mitzuändern (Kern Schritt 5).
 

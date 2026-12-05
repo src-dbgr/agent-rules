@@ -1,7 +1,7 @@
 # agent-rules v3 — Entwurf
 
 > Status: **Entwurf zur Diskussion**, nicht normativ. v2 (aktuell 2.1.2) bleibt bis zur Freigabe gültig.
-> Stand: 2026-12-01, Revision 4.5.
+> Stand: 2026-12-05, Revision 4.6.
 >
 > **Arbeitsteilung der Dokumente:** Was ein Agent tun soll, steht **nur** in
 > [`v3/core/CORE.md`](../../v3/core/CORE.md). Dieses Dokument wiederholt keine Agentenregeln; es
@@ -43,8 +43,7 @@ App öffnete trotzdem stark verzögert. Gefehlt hat ein **Messbefehl**, nicht me
 agent-rules/
 ├── core/CORE.md                # Kern, ≤ 150 Zeilen; install.sh schreibt ihn in die Projekt-AGENTS.md
 ├── templates/
-│   ├── project-AGENTS.md       # Eigenheiten, gesammelte Korrekturen
-│   ├── agent-rules.json        # Beispielkonfiguration (§7)
+│   ├── agent-rules.example.json # Beispielkonfiguration (§7)
 │   └── agent-rules.schema.json
 ├── .claude-plugin/plugin.json  # v3/ ist zugleich ein Claude-Code-Plugin (§8)
 ├── skills/
@@ -104,7 +103,7 @@ Bewusst nicht enthalten: `researcher` (Claude Code bringt `Explore` mit), Freiga
 | §Nie: Hook umgehen | — | `guard-git.sh`: `--no-verify`, `core.hooksPath`, `-c core.hooksPath` | zurückgestellt (§12.1) |
 | §Nur auf Anordnung: Force-Push, geschützter Branch, Remote-Branch löschen | `pre-push` | `guard-git.sh` | offen |
 | §Nur auf Anordnung: `branch -D`, pauschales Verwerfen (`reset --hard`, `checkout -- .`, `restore .`, `clean -f`, `stash drop`) | — (`pre-push` sieht das nicht) | `guard-git.sh` | offen |
-| §Nur auf Anordnung: Mergen, Release, Tests abschwächen, Hooks ändern | — | `permissions.deny` auf Hook-Pfade; Rest Prosa | Prosa |
+| §Nur auf Anordnung: Mergen, Release, Tests abschwächen, Hooks ändern | — | Prosa (keine Deny-Regel gesetzt) | Prosa |
 | §Endzustände: nach einer Dateiänderung *fertig* nur, wenn `check` besteht | — | `stop-check.sh` | offen |
 | `reviewer` schreibt nicht | — | `tools: Read, Grep, Glob` | `readonly` (verhindert laut Doku kein Spawnen) |
 | alles Übrige | — | — | — (Prosa) |
@@ -125,7 +124,7 @@ Grenzen, die das Dokument nicht beschönigt:
 
 ### 5.2 `session-start.sh` und `stop-check.sh`
 
-`session-start.sh` (nur Matcher `startup`, nicht `resume`/`clear`/`compact`) speichert unter
+`session-start.sh` (Start-Eintrag nur bei Quelle `startup`, nicht bei `resume`/`clear`/`compact`) speichert unter
 `.git/agent-rules/session/<session_id>` den Start-HEAD und einen Inhalts-Hash *H₀*. Der Inhalts-Hash ist
 immer: `git diff <Start-HEAD> --binary` plus Inhalt nicht ignorierter, unversionierter Dateien,
 jeweils ohne `PLAN.md`, `PROGRESS.md` und `tmp/`. Weil gegen den Start-HEAD verglichen wird,
@@ -208,7 +207,7 @@ Zwei Wege, nicht beide zugleich:
 2. **Skript:** `install.sh` wie unten — schreibt alles ins Projekt, auch für Werkzeuge ohne Plugins.
 
 
-`install.sh <version>` kopiert Kern, Skills, `reviewer`, git-Hooks und Claude-Code-Hooks ins
+`install.sh <projekt>` kopiert Kern, Skills, `reviewer`, git-Hooks und Claude-Code-Hooks ins
 Projekt, legt die git-Hooks unter `.githooks/` ab, setzt `core.hooksPath=.githooks`, ergänzt `tmp/` in `.gitignore`, legt `.agent-rules.json` an,
 falls sie fehlt, trägt die Claude-Code-Hooks in `.claude/settings.json` ein und meldet am Ende, was nicht eingerichtet werden konnte. `rules_version`
 hält die Version fest.

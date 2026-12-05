@@ -52,8 +52,9 @@ du stattdessen geprüft hast.
 - dieselbe Invariante auf drei Ebenen
 - Tests nur, weil ein Coverage-Werkzeug rot war
 
-Faustregel: Wenn der Test fehlschlägt — würde ein Nutzer oder ein Vertrag brechen? Sonst
-streichen oder auf die richtige Ebene heben.
+Faustregel: Wenn der Test fehlschlägt — würde ein Nutzer oder ein Vertrag brechen? Sonst schreib ihn
+nicht oder heb ihn auf die richtige Ebene. Bestehende Tests löschen oder abschwächen nur auf
+Anordnung (Kern).
 
 ## Oberfläche (`when: ui`)
 
@@ -70,7 +71,8 @@ streichen oder auf die richtige Ebene heben.
 2. Gemessen wird, was der Nutzer spürt (z. B. Zeit bis die Liste steht), nicht ein Hilfswert.
 3. Mehrere Läufe, Median; frischer Zustand je Lauf, wenn der erste Start das Problem ist.
 4. Die Schwelle steht im Befehl der Invariante; Exit 0 heißt bestanden.
-5. Langsame oder schwankende Messungen gehören in `invariants`, nicht in `check`.
+5. Langsame oder schwankende Messungen gehören in `invariants`, nicht in `check` — schlage sie
+   vor; `.agent-rules.json` ändert nur, wer es anordnet (Kern §Nur auf Anordnung).
 
 ## Abschluss
 

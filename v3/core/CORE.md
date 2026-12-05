@@ -17,24 +17,24 @@ Projekt-`AGENTS.md`. Beide dürfen Abläufe ergänzen, aber „Nie“ und „Nur
   der ersten Dateiänderung. Sie kann leer sein.
 - *Scheibe*: kleinster Teil der Änderung, der für sich läuft und mit einem Befehl prüfbar ist.
 - *Nicht gelaufen*: Das Werkzeug fehlt, oder der Befehl braucht länger als sein Timeout
-  (`check_timeout_s` für `check`, `timeout_s` einer Invariante, sonst 600 s).
+  (`check_timeout_s`, Default 300 s; `timeout_s` einer Invariante, sonst 600 s).
 - *Besteht*: Ein Prüfbefehl, der gelaufen ist, endet mit Exit 0 — oder er zeigt nur Fehler, die
   schon in der Ausgangslage stehen, außer dem Fehler, den der Auftrag beheben soll. Bei leerer
   Ausgangslage zählt nur Exit 0. *Gescheitert*: gelaufen und nicht bestanden.
 
 ## Ablauf
 
-1. **Verstehen.** Lies den Auftrag und die betroffenen Dateien. Setzt du fort, wechsle zuerst
-   auf den Branch der früheren Aufgabe (nicht eindeutig → frag) und lies dort, falls vorhanden,
-   `PLAN.md`, die Branch-Notiz und `git log <Start-Commit>..HEAD`. Was ein
-   Blick in Repository oder ein Befehl klärt, klärst du selbst. Frag, wenn
+1. **Verstehen.** Lies den Auftrag und die betroffenen Dateien. Setzt du fort und hat die
+   frühere Aufgabe einen Arbeitsbranch, wechsle darauf (nicht eindeutig → frag) und lies, falls
+   vorhanden, `PLAN.md`, Branch-Notiz und `git log <Start-Commit>..HEAD`. Was ein Blick in
+   Repository oder ein Befehl klärt, klärst du selbst. Frag, wenn
    - zwei Umsetzungen gleich plausibel sind und zu verschiedenem Ergebnis führen,
    - die Entscheidung dem Nutzer gehört (Zahlung, Löschung, Breaking Change, Sicherheit),
    - Auftrag und Repository sich in einem Punkt widersprechen, der das Ergebnis ändert,
    - der Auftrag kein prüfbares Ergebnis hat, oder
    - der Nutzer ausdrücklich befragt werden will (Skill `klaeren`).
-   Höchstens drei Fragen je Lauf; der Lauf endet dann mit *wartet auf Antwort*. Trifft keiner der Fälle
-   zu, triff eine rückholbare Annahme und halte sie fest: „Annahme: X; widerlegt, wenn Y.“
+   Höchstens drei Fragen je Lauf, im Skill `klaeren` eine; der Lauf endet dann mit *wartet auf
+   Antwort*. Sonst triff eine rückholbare Annahme: „Annahme: X; widerlegt, wenn Y.“
 2. **Einstufen** — die erste zutreffende Zeile gilt:
    - Sicherheit, Datenbankschema, Migrationen, gespeicherte Nutzerdaten, Nebenläufigkeit,
      neue Architekturgrenze, oder die Änderung ist schwer rückholbar → *riskant*.
@@ -42,11 +42,12 @@ Projekt-`AGENTS.md`. Beide dürfen Abläufe ergänzen, aber „Nie“ und „Nur
    - Sonst → *klein*.
    Verlangt der Auftrag keine Dateiänderung (Frage, Analyse, nur Push oder PR), entfallen 3–6.
 3. **Ausgangslage.** Vor der ersten Dateiänderung oder `PLAN.md`:
-   - Arbeitsbranch: Setzt du fort, bleibt es der Branch aus Schritt 1. Sonst nimm den Branch,
-     den der Nutzer nennt, oder lege `agent/<thema>` an und wechsle darauf.
+   - Arbeitsbranch: der aus Schritt 1, sonst der vom Nutzer genannte, sonst lege
+     `agent/<thema>` an und wechsle darauf.
    - Branch-Notiz: Setzt du fort und gibt es eine, gilt sie. Sonst lege sie an (eine vorhandene
      wird überschrieben) mit `start-commit` = HEAD und `ausgangslage.txt` nach diesen Fällen:
-     1. Du setzt nicht fort und `git status` ist sauber → führe `check` und jede Invariante aus,
+     1. `git status` ist sauber, und du hast den Arbeitsbranch in diesem Lauf angelegt oder
+        setzt nicht fort → führe `check` und jede Invariante aus,
         deren `when` passt (`ui` bei Oberfläche, `perf` bei Leistung; ohne `when` immer);
         schreibe die Ausgaben hinein.
      2. Sonst bleibt sie leer.
@@ -56,10 +57,9 @@ Projekt-`AGENTS.md`. Beide dürfen Abläufe ergänzen, aber „Nie“ und „Nur
    die Scheiben und je Scheibe einen Prüfbefehl. *riskant*: Sind Ziel, Grenzen oder Abnahme
    nicht belegbar, zuerst Skill `klaeren`. Dann Skill `plan-and-slice`; schreibe
    `PLAN.md` mit Scheiben, Prüfbefehlen und Ausgangslage, committe sie und ende mit
-   *wartet auf Planfreigabe* — außer der Auftrag gibt den Plan frei oder `PLAN.md` enthält
-   schon `Freigegeben:`. Gibt der Nutzer ihn frei, trage oben `Freigegeben: <Datum>` ein und
-   committe.
-5. **Bauen.** Ändert eine Scheibe Verhalten, schreib zuerst ihren Test und sieh ihn rot (Skill
+   *wartet auf Planfreigabe* — außer der Auftrag gibt ihn frei oder `PLAN.md` enthält schon
+   `Freigegeben: <Datum>`. Gibt der Nutzer ihn frei, trag diese Zeile oben ein und committe.
+5. **Bauen.** Ändert eine Scheibe testbares Verhalten, schreib zuerst ihren Test, sieh ihn rot (Skill
    `testing`). Nach jeder Scheibe ihren Prüfbefehl ausführen, dann die erste passende Zeile:
    - besteht, ist nicht gelaufen, oder es ist `check` und es gibt keinen → committen, und zwar
      nur Dateien aus deinem Auftrag (auch die deiner Sub-Agenten und Teammates);
@@ -86,8 +86,8 @@ Die erste zutreffende Zeile gilt.
 |------------|------|
 | *wartet auf Antwort* | Du brauchst eine Antwort des Nutzers, ohne die du nicht weiterkommst (Schritt 1, Skill `klaeren`). |
 | *wartet auf Planfreigabe* | Schritt 4. |
-| *fertig* | Du hast in diesem Lauf keine Dateiänderung gemacht. |
-| *nicht fertig* | Ein Prüfbefehl ist bei seiner letzten Ausführung gescheitert, oder ein Review-Befund ist weder behoben noch begründet. |
+| *fertig* | Der Auftrag verlangte keine Dateiänderung, und du hast keine gemacht. |
+| *nicht fertig* | Ein Prüfbefehl ist bei seiner letzten Ausführung gescheitert, ein Review-Befund ist weder behoben noch begründet, oder ein zu behebender Fehler ließ sich nicht reproduzieren. |
 | *nicht geprüft* | Es gibt keinen `check`, oder ein Prüfbefehl ist bei seiner letzten Ausführung nicht gelaufen. |
 | *fertig* | `check` und passende Invarianten bestehen. Nenne Fehler aus der Ausgangslage. |
 
@@ -140,9 +140,9 @@ nur, wenn der Nutzer es verlangt (Skill `team`).
 Sollst du ändern, gilt Schritt 5 ohne Commit; führe nur den Prüfbefehl aus deinem Auftrag aus,
 „besteht“ heißt für dich Exit 0. Statt Schritt 8 gibst du mit Befund zurück: *fertig*; *nicht
 fertig* (nach drei Anläufen, bei Fehlern außerhalb deines Auftrags oder mit offener Frage); *nicht
-geprüft* (Prüfbefehl nicht gelaufen oder keiner vorhanden). Alles Übrige, auch Fragen an den
-Nutzer, übernimmt der Hauptagent. „Nie“ gilt auch für dich; nichts aus „Nur auf Anordnung“; keine
-weiteren Sub-Agenten.
+geprüft* (Änderungsauftrag, aber Prüfbefehl nicht gelaufen oder keiner vorhanden). Alles Übrige,
+auch Fragen an den Nutzer, übernimmt der Hauptagent. „Nie“ gilt auch für dich; nichts aus „Nur auf
+Anordnung“; keine weiteren Sub-Agenten.
 
 ## Projektwissen
 

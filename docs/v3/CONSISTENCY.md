@@ -35,8 +35,8 @@ durch. Bei jeder Änderung am Kern werden beide Teile nachgeführt.
 | 25 | `check` scheitert in Schritt 6 | Schritt 6 verweist auf Schritt 5. |
 | 26 | Sub-Agent ↔ Ablauf | Nur Schritt 5 ohne Commit, nur eigener Prüfbefehl, *besteht* = Exit 0; drei Rückgabezustände. |
 | 27 | Review-Pflicht ↔ „Sub-Agenten nur mit Grund“ | Review ist einer der Gründe. |
-| 28 | `reviewer` ohne Shell | Ändert nichts; Diff und `check`-Ausgabe unter `tmp/review/` (gitignored durch `install.sh`). |
-| 29 | `permissions.deny` | Kern §Hooks und Berechtigungen gilt für beide. |
+| 28 | `reviewer` ohne Shell | Ändert nichts; Diff und `check`-Ausgabe legt der Hauptagent unter `tmp/review/` ab (Kern Schritt 6, Skill `team`); `tmp/` ist gitignored, wo `install.sh` lief. |
+| 29 | Berechtigungsregeln | Kern §Hooks und Berechtigungen gilt für Hooks und vom Nutzer gesetzte Berechtigungsregeln; `install.sh` setzt selbst keine Deny-Regel. |
 | 30 | DESIGN beschreibt Agentenverhalten | Nein; §4 und §5 verweisen auf Kernabschnitte (Schritt 5, §Begriffe, §Endzustände, §Hooks und Berechtigungen). |
 | 32 | Auftrag behebt einen Fehler, der in der Ausgangslage steht | §Begriffe *besteht*: dieser Fehler zählt nie als Ausgangslage. |
 | 33 | Planfreigabe ↔ neue Session | Freigabe ist *Fortsetzen*; Schritt 4 vermerkt `Freigegeben: <Datum>` in `PLAN.md`. |
@@ -49,17 +49,24 @@ durch. Bei jeder Änderung am Kern werden beide Teile nachgeführt.
 | 39 | Teammate eines Agent-Teams ↔ Hauptagent-Regeln | Kern §Sub-Agenten gilt auch für Teammates; der Spawn-Auftrag beginnt mit „Du bist Teammate.“ (Skill `team`). |
 | 40 | Skill `team` ↔ Einstellung `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` | Der Agent setzt sie nicht; ohne sie arbeitet er ohne Team weiter. |
 | 41 | `TaskCompleted` ↔ normale Sessions mit Aufgabenliste, Review-Teammates, drei Anläufe | Hook prüft nur mit `teammate_name` und nur bei geändertem Arbeitsbaum; höchstens zwei Blocks je Session und Aufgabe. Kern §Hooks: ohne eigene Dateiänderung nur melden und erneut abschließen. |
-| 42 | Plugin spielt Kern ein ↔ Kern schon in `AGENTS.md` | `session-start.sh --inject-core` gibt nichts aus, wenn die Markierung in `AGENTS.md` steht; kein doppelter Kern. |
+| 42 | Plugin spielt Kern ein ↔ Kern schon in `AGENTS.md` | Nur eine aktuelle, von Claude Code geladene Fassung unterdrückt das Einspielen (#50); bei älterer Fassung sagt die Kopfzeile, dass der eingespielte Kern vorgeht. |
 | 43 | Plugin und `install.sh` zugleich | DESIGN §8: nicht beide; zum Plugin passt `install.sh --git-only`; technisch abgesichert durch #51. |
 | 44 | `diagnose` „keine abgeschwächte Assertion“ ↔ §Nur auf Anordnung | Gleiche Regel, im Skill nur wiederholt und auf den Kern verwiesen. |
 | 45 | Teammates committen nicht ↔ Kern Schritt 5 „nur Dateien aus deinem Auftrag“ | Der Hauptagent committet auch die Dateien seiner Sub-Agenten und Teammates (Kern Schritt 5, Skill `team`). |
 | 46 | Teammate: „nur Prüfbefehl aus dem Auftrag“ ↔ `TaskCompleted` prüft `check` | Skill `team` gibt schreibenden Teammates einen mit `check` vereinbaren Prüfbefehl; Hook-Meldungen behandelt der Teammate nach Kern §Hooks. |
 | 47 | Test zuerst ↔ Skill `testing` erst beim Prüfen | Kern Schritt 5: bei Verhaltensänderung zuerst der Test (Skill `testing`); Schritt 6 nennt den Skill nicht mehr. |
-| 48 | `diagnose` ohne Reproduktion ↔ Frage-Fälle in Schritt 1 | Keine Frage: Endzustand *nicht fertig*, fehlende Bedingungen unter „Offenes“. |
+| 48 | `diagnose` ohne Reproduktion ↔ Endzustände | Keine Frage; §Endzustände: *nicht fertig* („Fehler ließ sich nicht reproduzieren“) steht vor dem *fertig* ohne Dateiänderung, das nur gilt, wenn der Auftrag keine Änderung verlangte. |
 | 49 | Befragung auf Wunsch (`klaeren` ohne Obergrenze) ↔ Kern Schritt 1 | Schritt 1 nennt den Fall ausdrücklich; je Lauf eine Frage, damit innerhalb von „höchstens drei je Lauf“. |
 | 50 | Plugin-Kern ↔ veraltete Fassung in `AGENTS.md` oder `CLAUDE.md` ohne Import | `session-start.sh` spielt den Kern dann trotzdem ein; nur aktuelle, geladene Fassung unterdrückt ihn. |
-| 51 | Plugin und `install.sh` zugleich | Plugin-Hooks treten zurück, wenn `.claude/hooks/agent-rules-*.sh` im Projekt liegen (keine Doppelläufe). |
+| 51 | Plugin und `install.sh` zugleich | Plugin-Stop-/Guard-Hooks treten zurück, wenn die installierten Hooks existieren und in `.claude/settings.json` registriert sind; das Einspielen des Kerns richtet sich nur nach #42/#50. |
 | 52 | Kerngröße ↔ SessionStart-Grenze 10.000 Zeichen | Test in `v3/tests/run.sh` prüft eingespielten Kern < 10.000 Zeichen. |
+| 53 | Vorlage `PLAN.md` ↔ „enthält schon `Freigegeben:`“ | Die Vorlage enthält die Zeile nicht; sie entsteht erst bei Freigabe (Skill `plan-and-slice`). |
+| 54 | Antwort auf Rückfrage (= Fortsetzen) ↔ noch kein Arbeitsbranch | Schritt 1 wechselt nur, wenn die frühere Aufgabe einen Arbeitsbranch hat; Schritt 3 legt sonst einen an, und Fall 1 erhebt die Ausgangslage, weil der Branch in diesem Lauf entstand. |
+| 55 | Fragen in Schritt 1 ↔ Skill `klaeren` | Höchstens drei je Lauf, mit `klaeren` eine; `klaeren` folgt bei *riskant* in Schritt 4 oder auf ausdrücklichen Wunsch. |
+| 56 | Skill `deliver` ↔ Endzustand erst in Schritt 8 | Der Skill setzt keinen Endzustand voraus; Noch-Offenes steht im PR. |
+| 57 | `reviewer` ohne Prüfbefehl ↔ Rückgabe *nicht geprüft* | *nicht geprüft* gilt nur für Änderungsaufträge; der Reviewer gibt *fertig* oder *nicht fertig* zurück. |
+| 58 | Skills `diagnose`/`testing` ↔ `.agent-rules.json` und Tests | Invarianten und Testlöschungen nur vorschlagen bzw. auf Anordnung (Kern §Nur auf Anordnung). |
+| 59 | Test zuerst ↔ nicht testbares Verhalten | Kern Schritt 5 gilt für testbares Verhalten; sonst nennt der Bericht die Ersatzprüfung (Skill `testing`). |
 
 ## B. Szenarien
 

@@ -115,6 +115,14 @@ g block 'git -c core.hooksPath=/dev/null commit -m x'
 g block 'git config core.hooksPath /tmp/none'
 g block 'git config --unset core.hooksPath'
 g allow 'git config --get core.hooksPath'
+g allow 'git config core.hooksPath'
+g block 'git config core.hooksPath x'
+g block 'git config --add core.hooksPath x'
+g block 'git commit -m x -n'
+g allow 'git commit -am "x -n y"'
+g allow 'git commit -m "erklärt --no-verify im Text"'
+g block 'git switch --discard-changes main'
+g allow 'git switch -c agent/neu'
 # Kern §Nur auf Anordnung
 g block 'git push -f origin agent/x'
 g block 'git push --force-with-lease origin agent/x'
@@ -247,11 +255,16 @@ if command -v jq >/dev/null 2>&1; then
   inj i5 startup | grep -q '## Endzustände' && ok || bad "veraltete Fassung in AGENTS.md unterdrückt den Kern"
   sub="$(printf '{"session_id":"s","agent_type":"Explore"}' | bash "$H/session-start.sh" --inject-subagent)"
   printf '%s' "$sub" | jq -e '.hookSpecificOutput.hookEventName == "SubagentStart" and (.hookSpecificOutput.additionalContext | test("## Nie") and test("## Sub-Agenten"))' >/dev/null && ok || bad "SubagentStart liefert keinen gültigen Kontext"
-  # Plugin tritt zurück, wenn dieselben Hooks per install.sh im Projekt liegen
+  # Plugin-Stop-Hook tritt zurück, wenn dieselben Hooks per install.sh installiert UND registriert sind
+  printf '{"session_id":"p","source":"startup"}' | bash "$H/session-start.sh"; echo w >> x.txt; touch bad.flag
   mkdir -p .claude/hooks && touch .claude/hooks/agent-rules-stop-check.sh
-  out="$(printf '{"session_id":"p","source":"startup"}' | CLAUDE_PLUGIN_ROOT="$here" CLAUDE_PROJECT_DIR="$PWD" bash "$H/session-start.sh" --inject-core)"
-  [ -z "$out" ] && ok || bad "Plugin-Hook läuft trotz installierter Hooks"
-  rm -rf .claude
+  pstop() { printf '{"session_id":"p"}' | CLAUDE_PLUGIN_ROOT="$here" CLAUDE_PROJECT_DIR="$PWD" bash "$H/stop-check.sh" 2>/dev/null; echo $?; }
+  expect 2 "$(pstop)" "Plugin-Hook tritt zurück, obwohl der installierte Hook nicht registriert ist"
+  printf '{"hooks":{"Stop":[{"hooks":[{"command":"x/agent-rules-stop-check.sh"}]}]}}' > .claude/settings.json
+  expect 0 "$(pstop)" "Plugin-Hook läuft trotz installierter, registrierter Hooks"
+  out="$(printf '{"session_id":"p2","source":"startup"}' | CLAUDE_PLUGIN_ROOT="$here" CLAUDE_PROJECT_DIR="$PWD" bash "$H/session-start.sh" --inject-core)"
+  printf '%s' "$out" | grep -q 'älteren Kern-Block' && ok || bad "Plugin spielt den Kern bei veralteter AGENTS.md nicht ein (Kopfzeile fehlt)"
+  rm -rf .claude bad.flag; git checkout -q x.txt
   rm -f AGENTS.md
   cd "$work/repo"
 fi

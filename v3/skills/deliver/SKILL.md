@@ -7,7 +7,8 @@ description: Arbeitsbranch pushen und Pull Request anlegen, mit Rollback-Notiz. 
 
 ## Voraussetzungen
 
-- Der Lauf steht auf *fertig* oder der Nutzer will ausdrücklich einen Zwischenstand liefern.
+- Geliefert wird in Kern Schritt 7, vor dem Endzustand. Steht noch etwas aus (z. B. ein Prüfbefehl
+  gescheitert), liefere trotzdem nur, wenn Auftrag oder `deliver` es verlangen, und nenne es im PR.
 - Alle Commits liegen auf dem Arbeitsbranch (`agent/<thema>` oder dem genannten Branch).
 - Push auf einen geschützten Branch und Mergen sind „Nur auf Anordnung“ (Kern) — dieser Skill
   macht beides nicht.
@@ -16,9 +17,9 @@ description: Arbeitsbranch pushen und Pull Request anlegen, mit Rollback-Notiz. 
 
 1. `git push -u origin <arbeitsbranch>` — ohne `--force`, ohne `--no-verify`.
    Blockiert ein Hook: Kern §Hooks und Berechtigungen.
-2. Pull Request nur, wenn verlangt. Mit `gh`:
-   `gh pr create --base <standardbranch> --head <arbeitsbranch> --title "<titel>" --body-file tmp/pr.md`
-3. `tmp/pr.md` nach der Vorlage unten schreiben.
+2. Pull Request nur, wenn verlangt: zuerst `tmp/pr.md` nach der Vorlage unten schreiben, dann
+   `gh pr create --base <basis> --head <arbeitsbranch> --title "<titel>" --body-file tmp/pr.md`
+   (`<basis>`: der Branch, von dem der Arbeitsbranch abzweigt, meist `main`).
 4. Im Bericht: Branch, PR-Link, Endzustand. Nicht mergen, kein Auto-Merge setzen.
 
 ## Vorlage `tmp/pr.md`

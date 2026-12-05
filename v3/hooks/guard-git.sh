@@ -26,7 +26,9 @@ input="$(cat)"
 # Plugin-Hook tritt zurück, wenn dieselbe Prüfung per install.sh im Projekt liegt (keine Doppelläufe).
 if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then
   case "$(cd "$(dirname "$0")" && pwd)" in
-    "$CLAUDE_PLUGIN_ROOT"*) [ -f "${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/agent-rules-guard-git.sh" ] && exit 0 ;;
+    "$CLAUDE_PLUGIN_ROOT"*)
+      [ -f "${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/agent-rules-guard-git.sh" ] &&
+        grep -q 'agent-rules-guard-git.sh' "${CLAUDE_PROJECT_DIR:-.}/.claude/settings.json" 2>/dev/null && exit 0 ;;
   esac
 fi
 
@@ -77,7 +79,13 @@ check_segment() {
   # Tokens (einfache Aufteilung an Leerraum, Anführungszeichen werden entfernt)
   local -a t=()
   local w
-  for w in $seg; do t+=("$(printf '%s' "$w" | tr -d "\"'")"); done
+  # Anführungszeichen beachten (xargs); bei unpaarigen Zeichen einfache Aufteilung an Leerraum
+  local toks
+  if toks="$(printf '%s' "$seg" | xargs -n1 printf '%s\n' 2>/dev/null)"; then
+    while IFS= read -r w; do t+=("$w"); done <<< "$toks"
+  else
+    for w in $seg; do t+=("$(printf '%s' "$w" | tr -d "\"'")"); done
+  fi
   local n=${#t[@]} i=0
   # bis zum Token "git" vorspulen
   while [ $i -lt $n ] && [ "${t[$i]##*/}" != "git" ]; do i=$((i+1)); done
@@ -102,7 +110,7 @@ check_segment() {
   local x
 
   case "$sub" in
-    commit|merge|am|rebase|cherry-pick|revert|push)
+    merge|am|rebase|cherry-pick|revert|push)
       for x in ${a[@]+"${a[@]}"}; do
         [ "$x" = "--no-verify" ] && block "git $sub --no-verify umgeht Hooks (Kern §Nie)."
       done ;;
@@ -110,21 +118,39 @@ check_segment() {
 
   case "$sub" in
     config)
-      local hp=0 ro=0
+      local hp=0 ro=0 wr=0 nonopt=0
       for x in ${a[@]+"${a[@]}"}; do
         case "$x" in
-          [cC][oO][rR][eE].[hH][oO][oO][kK][sS][pP][aA][tT][hH]*) hp=1 ;;
-          --get|--get-all|--list|-l) ro=1 ;;
+          [cC][oO][rR][eE].[hH][oO][oO][kK][sS][pP][aA][tT][hH]*) hp=1; nonopt=$((nonopt+1)) ;;
+          --get|--get-all|--get-regexp|--list|-l) ro=1 ;;
+          --unset|--unset-all|--add|--replace-all|--edit|-e) wr=1 ;;
+          --*|-*) ;;
+          *) nonopt=$((nonopt+1)) ;;
         esac
       done
-      [ $hp -eq 1 ] && [ $ro -eq 0 ] && block "core.hooksPath zu ändern ist nicht erlaubt (Kern §Nie)." ;;
+      # Lesend: --get… oder nur der Schlüssel ohne Wert und ohne schreibende Option
+      if [ $hp -eq 1 ] && { [ $wr -eq 1 ] || { [ $ro -eq 0 ] && [ $nonopt -ge 2 ]; }; }; then
+        block "core.hooksPath zu ändern ist nicht erlaubt (Kern §Nie)."
+      fi ;;
 
     commit)
+      local skip=0
+      for x in ${a[@]+"${a[@]}"}; do
+        if [ $skip -eq 1 ]; then skip=0; continue; fi
+        case "$x" in
+          --no-verify) block "git commit --no-verify umgeht Hooks (Kern §Nie)." ;;
+          -m|-F|-C|-c|--message|--file|--reuse-message|--reedit-message|--author|--date|--fixup|--squash|--trailer|--template|-t) skip=1 ;;
+          --*) ;;
+          -*)
+            case "$x" in -*n*) block "git commit -n umgeht Hooks (Kern §Nie)." ;; esac
+            case "$x" in *[mFCct]) skip=1 ;; esac ;;
+        esac
+      done ;;
+
+    switch)
       for x in ${a[@]+"${a[@]}"}; do
         case "$x" in
-          -m|-F|--message*|--file*) break ;;
-          --*) ;;
-          -*n*) block "git commit -n umgeht Hooks (Kern §Nie)." ;;
+          --discard-changes|-f|--force) block "git switch --discard-changes verwirft Änderungen; nur auf Anordnung." ;;
         esac
       done ;;
 
