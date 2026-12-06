@@ -11,7 +11,7 @@ Versionierung semantisch (MAJOR.MINOR.PATCH) auf das Gesetzbuch als Ganzes.
 ## v3 3.0.1 — 2026-12-06
 
 Patch release: one hook fix, no change to the core text or skills. Projects update by running
-`install.sh` again (or `--hooks-only`); `.agent-rules.json` stays as it is.
+`v3/install.sh` again (or with `--hooks-only`); an existing project config stays as it is.
 
 ### Fixed
 - `guard-git`: a bare `git push` (or `git push origin HEAD`) is now judged by the branch checked
