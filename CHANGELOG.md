@@ -8,7 +8,10 @@ Das Regelwerk verlangt für jede Änderung eine **bewusste Versionserhöhung**
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/);
 Versionierung semantisch (MAJOR.MINOR.PATCH) auf das Gesetzbuch als Ganzes.
 
-## Unreleased (v3)
+## v3 3.0.1 — 2026-12-06
+
+Patch release: one hook fix, no change to the core text or skills. Projects update by running
+`install.sh` again (or `--hooks-only`); `.agent-rules.json` stays as it is.
 
 ### Fixed
 - `guard-git`: a bare `git push` (or `git push origin HEAD`) is now judged by the branch checked

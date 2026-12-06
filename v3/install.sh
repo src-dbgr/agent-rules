@@ -73,10 +73,10 @@ cfg="$target/.agent-rules.json"
 if [ ! -f "$cfg" ]; then
   if command -v jq >/dev/null 2>&1; then
     jq -n --arg c "$check_cmd" \
-      '{rules_version:"3.0.0", check_timeout_s:300, protected_branches:["main","master"]}
+      '{rules_version:"3.0.1", check_timeout_s:300, protected_branches:["main","master"]}
        + (if $c == "" then {} else {check:$c} end)' > "$cfg"
   else
-    printf '{\n  "rules_version": "3.0.0",\n  "check_timeout_s": 300,\n  "protected_branches": ["main", "master"]\n}\n' > "$cfg"
+    printf '{\n  "rules_version": "3.0.1",\n  "check_timeout_s": 300,\n  "protected_branches": ["main", "master"]\n}\n' > "$cfg"
     [ -n "$check_cmd" ] && note "jq missing: --check not written to .agent-rules.json"
   fi
 fi
