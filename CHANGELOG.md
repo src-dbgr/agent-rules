@@ -8,6 +8,18 @@ Das Regelwerk verlangt für jede Änderung eine **bewusste Versionserhöhung**
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/);
 Versionierung semantisch (MAJOR.MINOR.PATCH) auf das Gesetzbuch als Ganzes.
 
+## Unreleased (v3)
+
+### Fixed
+- `guard-git`: a bare `git push` (or `git push origin HEAD`) is now judged by the branch checked
+  out where the command runs, not where the hook process runs. The hook reads `cwd` from the
+  hook input and follows `cd DIR` / `pushd DIR` and `git -C DIR` in the command. Before, a
+  session working in a linked worktree on a feature branch was blocked as "push to main"
+  when the hook ran in the main checkout, and the reverse case let a push of a protected
+  branch through. If the directory cannot be resolved (e.g. `cd "$VAR"`), a bare push is
+  blocked with a hint to name the branch explicitly.
+- Tests: 16 worktree cases in `v3/tests/run.sh`.
+
 ## v3 3.0.0 — 2026-12-05
 
 v3 is the current, normative version; v2 (2.1.2) becomes legacy and stays available. Same content
