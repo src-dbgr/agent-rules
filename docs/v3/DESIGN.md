@@ -1,6 +1,6 @@
 # agent-rules v3 — draft
 
-> Status: **released as 3.0.0** (2026-12-05); v3 is the current version, v2 (2.1.2) is legacy.
+> Status: **released as 3.0.0** (2026-12-05), current patch 3.0.1 (2026-12-06); v3 is the current version, v2 (2.1.2) is legacy.
 > As of: 2026-12-05, revision 4.6.
 >
 > **Division of documents:** What an agent is to do is stated **only** in

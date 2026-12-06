@@ -1,6 +1,6 @@
 {
   "name": "agent-rules",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Lean rules for coding agents: one core with defined end states, skills on demand, hooks against force push, pushes to protected branches, hook bypasses and a false \"done\".",
   "author": {
     "name": "agent-rules contributors"
