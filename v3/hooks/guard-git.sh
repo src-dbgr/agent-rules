@@ -48,8 +48,35 @@ print(d.get("tool_input",{}).get("command","") if d.get("tool_name")=="Bash" els
 cmd="$(extract)"
 [ -z "$cmd" ] && exit 0
 
+# --- working directory -------------------------------------------------------------------
+# Claude Code may run this hook in the project root while the session works elsewhere,
+# e.g. in a linked worktree. The input's "cwd" is where the command runs; `cd DIR` and
+# `git -C DIR` in the command move it further (tracked per segment below).
+input_cwd() {
+  if command -v jq >/dev/null 2>&1; then
+    printf '%s' "$input" | jq -r '.cwd // ""' 2>/dev/null || true
+  elif command -v python3 >/dev/null 2>&1; then
+    printf '%s' "$input" | python3 -I -c 'import json,sys
+print(json.load(sys.stdin).get("cwd","") or "")' 2>/dev/null || true
+  fi
+}
+wd="$(input_cwd)"
+{ [ -n "$wd" ] && [ -d "$wd" ]; } || wd="$(pwd)"
+
+# Resolve a cd/-C target against a base directory; prints nothing if it does not exist.
+resolve_dir() {
+  local base="$1" d="$2"
+  case "$d" in
+    "~") d="$HOME" ;;
+    "~/"*) d="$HOME/${d#\~/}" ;;
+    /*) ;;
+    *) d="$base/$d" ;;
+  esac
+  if [ -d "$d" ]; then (cd "$d" 2>/dev/null && pwd) || true; fi
+}
+
 # --- protected branches ------------------------------------------------------------------
-root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+root="$(git -C "$wd" rev-parse --show-toplevel 2>/dev/null || true)"
 PROTECTED=()
 if [ -n "$root" ] && [ -f "$root/.agent-rules.json" ] && command -v jq >/dev/null 2>&1; then
   while IFS= read -r b; do [ -n "$b" ] && PROTECTED+=("$b"); done \
@@ -66,7 +93,8 @@ is_protected() {
   return 1
 }
 
-current_branch() { git rev-parse --abbrev-ref HEAD 2>/dev/null || echo ""; }
+# Branch checked out where the git command runs ($gitwd is set per segment).
+current_branch() { [ -n "${gitwd:-}" ] && git -C "$gitwd" rev-parse --abbrev-ref HEAD 2>/dev/null || echo ""; }
 
 # --- check each sub-command --------------------------------------------------------------
 NL=$'\n'
@@ -96,8 +124,18 @@ check_segment() {
       *) break ;;
     esac
   done
+  # `cd DIR` / `pushd DIR` moves the working directory for the following segments.
+  # A target we cannot resolve (e.g. "$VAR") makes the directory unknown ("").
+  if [ $i -lt $n ] && { [ "${t[$i]}" = "cd" ] || [ "${t[$i]}" = "pushd" ]; }; then
+    local target="${t[$((i+1))]:-~}"
+    if [ -z "$wd" ]; then :
+    elif [ "$target" = "-" ]; then wd=""
+    else wd="$(resolve_dir "$wd" "$target")"; fi
+    return 0
+  fi
   [ $i -lt $n ] && [ "${t[$i]##*/}" = "git" ] || return 0
   i=$((i+1))
+  gitwd="$wd"
   # skip global options
   while [ $i -lt $n ]; do
     case "${t[$i]}" in
@@ -105,7 +143,9 @@ check_segment() {
             [cC][oO][rR][eE].[hH][oO][oO][kK][sS][pP][aA][tT][hH]*) block "git -c core.hooksPath=… disables hooks (core, \"Never\")." ;;
           esac
           i=$((i+2)) ;;
-      -C|--git-dir|--work-tree|--namespace) i=$((i+2)) ;;
+      -C) [ -n "$gitwd" ] && gitwd="$(resolve_dir "$gitwd" "${t[$((i+1))]:-}")"
+          i=$((i+2)) ;;
+      --git-dir|--work-tree|--namespace) i=$((i+2)) ;;
       -*) i=$((i+1)) ;;
       *) break ;;
     esac
@@ -174,6 +214,13 @@ check_segment() {
         esac
       done
       [ $all -eq 1 ] && block "git push --all includes protected branches."
+      if [ -z "$gitwd" ]; then
+        for x in "" ${refs[@]+"${refs[@]}"}; do
+          if { [ -z "$x" ] && [ ${#refs[@]} -eq 0 ]; } || [ "${x##*:}" = "HEAD" ]; then
+            block "Cannot tell which branch this push is on (directory unknown after cd/-C); push with an explicit branch, e.g. git push origin <branch>."
+          fi
+        done
+      fi
       if [ ${#refs[@]} -eq 0 ]; then
         x2="$(current_branch)"
         [ -n "$x2" ] && is_protected "$x2" && block "Push to protected branch \"$x2\" only when ordered."

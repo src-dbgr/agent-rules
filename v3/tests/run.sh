@@ -178,6 +178,46 @@ git checkout -q main
 g block 'git push'
 g block 'git push origin'
 
+# ---------------------------------------------------------------- guard-git.sh in worktrees
+# Claude Code may run the hook in the project root while the session works in a linked
+# worktree (input "cwd"). The branch for a bare `git push` must come from where the command
+# runs: input cwd, then `cd DIR` and `git -C DIR` in the command.
+gw() {  # gw <block|allow> <dir the hook runs in> <input cwd or ""> <command>
+  local want="$1" hookdir="$2" icwd="$3" cmd="$4" json rc
+  if command -v jq >/dev/null 2>&1; then
+    json="$(jq -n --arg c "$cmd" --arg d "$icwd" '{tool_name:"Bash", tool_input:{command:$c}} + (if $d == "" then {} else {cwd:$d} end)')"
+  else
+    json="$(python3 -I -c 'import json,sys
+d={"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}
+if sys.argv[2]: d["cwd"]=sys.argv[2]
+print(json.dumps(d))' "$cmd" "$icwd")"
+  fi
+  rc=0; (cd "$hookdir" && printf '%s' "$json" | bash "$guard" >/dev/null 2>&1) || rc=$?
+  if [ "$want" = block ]; then [ $rc -eq 2 ] && ok || bad "guard (worktree) let through: [$hookdir | cwd=$icwd] $cmd (rc=$rc)"
+  else [ $rc -eq 0 ] && ok || bad "guard (worktree) blocked: [$hookdir | cwd=$icwd] $cmd (rc=$rc)"; fi
+}
+main_co="$(pwd)"            # main checkout, on main
+wt="$work/wt"
+git worktree add -q -b agent/wt "$wt" >/dev/null 2>&1
+mkdir -p "$wt/sub"
+gw allow "$main_co" "$wt"      'git push'
+gw allow "$main_co" "$wt/sub"  'git push'
+gw allow "$main_co" ""         "cd $wt && git push"
+gw allow "$main_co" "$wt"      "cd sub; git push"
+gw allow "$main_co" ""         "git -C $wt push"
+gw allow "$main_co" "$wt"      'git push origin HEAD'
+gw block "$wt"      "$main_co" 'git push'
+gw block "$main_co" "$main_co" 'git push'
+gw block "$main_co" "$wt"      "cd $main_co && git push"
+gw block "$main_co" ""         "git -C $wt push origin main"
+gw block "$main_co" "$wt"      "git -C $main_co push origin HEAD"
+gw block "$main_co" "$wt"      'git push -f'
+gw block "$main_co" "$wt"      'cd "$SOMEWHERE" && git push'
+gw block "$main_co" "$wt"      'cd - && git push origin HEAD'
+gw allow "$main_co" "$wt"      'cd "$SOMEWHERE" && git push origin agent/wt'
+gw allow "$main_co" "/no/such/dir" "git -C $wt push"
+git worktree remove --force "$wt" >/dev/null 2>&1
+
 # ---------------------------------------------------------------- session-start.sh / stop-check.sh
 if command -v jq >/dev/null 2>&1; then
   git init -q -b main "$work/stop" && cd "$work/stop"
