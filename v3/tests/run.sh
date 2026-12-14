@@ -398,6 +398,13 @@ g block 'A=.claude/agent-rules/ar; $A accept-gates'
 g block 'find .githooks -delete'
 g block 'git stash push -- .agent-rules.json'
 g allow 'find . -name "*.ts"'
+# redirect scan: quoted text is no redirection; quoted or split targets still are
+g allow 'git commit -m "a > .claude/hooks/x"'
+g allow "echo 'see > .agent-rules.json'"
+g block 'echo x > ".agent-rules.json"'
+g block "echo x >'.claude/hooks/agent-rules-stop-check.sh'"
+g block 'echo x > .claude/"hooks"/agent-rules-stop-check.sh'
+g block 'echo "a" > .agent-rules.json'
 
 # guard-git: directories, dd, git on gates, abbreviations, accept-gates, case
 g block 'rm -rf .githooks'

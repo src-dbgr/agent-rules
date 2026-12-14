@@ -117,10 +117,17 @@ gate_write() {  # gate_write <segment> <tokens...>
   local -a w=("$@")
   local n=${#w[@]} i=0 j r
   # redirections: > file, >> file, >| file, 2> file, &> file
+  # Quoted text is no redirection (git commit -m "a > .claude/x"): mask it, but keep a quoted
+  # redirect target (> ".claude/x"). Without perl the scan stays on the raw segment (stricter).
+  local scan="$seg"
+  if command -v perl >/dev/null 2>&1; then
+    # quotes inside a word (.claude/"hooks"/x) join the word; standalone quoted text is masked
+    scan="$(printf '%s' "$seg" | perl -0777 -pe 's/(?<=[^\s>|&;])("(?:[^"\\]|\\.)*"|\x27[^\x27]*\x27)/substr($1,1,-1)/ge; s/(>[>|]?\s*)?("(?:[^"\\]|\\.)*"|\x27[^\x27]*\x27)/defined $1 ? $1.$2 : "Q"/ge' 2>/dev/null)" || scan="$seg"
+  fi
   while IFS= read -r r; do
-    r="${r#*>}"; r="${r#>}"; r="${r#|}"; r="${r#"${r%%[![:space:]]*}"}"; r="${r#[\"\']}"; r="${r%[\"\']}"
+    r="${r#*>}"; r="${r#>}"; r="${r#|}"; r="${r#"${r%%[![:space:]]*}"}"; r="${r//[\"\']/}"
     [ -n "$r" ] && is_gate "$r" && block "Writing to an installed gate ($r) only when ordered; the user does it."
-  done < <(printf '%s\n' "$seg" | grep -oE '[0-9&]?>[>|]?[[:space:]]*[^[:space:];&|<>]+' || true)
+  done < <(printf '%s\n' "$scan" | grep -oE '[0-9&]?>[>|]?[[:space:]]*[^[:space:];&|<>]+' || true)
   # `ar accept-gates` is the user's confirmation, whatever runs it (bash ar …, $A …, path/ar …)
   for ((j=0; j<n; j++)); do [ "${w[$j]}" = accept-gates ] && block "ar accept-gates confirms a change of the gates; only the user runs it."; done
   while [ $i -lt $n ]; do case "${w[$i]}" in *=*|sudo|command|exec|env|time|nice) i=$((i+1)) ;; *) break ;; esac; done
