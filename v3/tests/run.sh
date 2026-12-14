@@ -571,6 +571,31 @@ PY
   grep -q 'test files deleted' "$work/ar.out" && ok || bad "ar next does not warn about deleted tests"
   expect 0 "$(arx report)" "report"
   grep -q 'Review: carried out' "$work/ar.out" && grep -q 'check' "$work/ar.out" && ok || bad "ar report incomplete"
+  # plan_approval "reviewer": the reviewer approves a risky plan; a changed plan voids the review
+  git switch -q -c agent/three-r main
+  jq '.plan_approval = "reviewer"' .agent-rules.json > tmp/cfg.json && cat tmp/cfg.json > .agent-rules.json && git commit -q -am "reviewer approval"
+  arx start --class risky >/dev/null; accept_tty >/dev/null 2>&1
+  printf '# Plan: r\n' > PLAN.md && git add PLAN.md && git commit -q -m plan
+  expect 10 "$(arx next)" "reviewer mode: plan needs a plan review, not the user"
+  grep -q 'review-prep --plan' "$work/ar.out" && ok || bad "ar next does not lead to the plan review"
+  expect 0 "$(arx review-prep --plan)" "review-prep --plan"
+  [ "$(cat tmp/review/MODE)" = plan ] && [ -f tmp/review/PLAN.md ] && [ ! -f tmp/review/diff.patch ] && ok || bad "review-prep --plan inputs wrong"
+  expect 0 "$(arx review-done --plan)" "review-done --plan"
+  expect 10 "$(arx next)" "reviewed plan: add the approval line"
+  grep -q '(reviewer)' "$work/ar.out" && ok || bad "ar next does not name the reviewer approval line"
+  printf 'Approved: 2026-12-14 (reviewer)\n# Plan: r\n' > PLAN.md && git commit -q -am approve
+  arx next >/dev/null
+  grep -qi 'plan' "$work/ar.out" && bad "reviewer-approved plan still blocks: $(cat "$work/ar.out")" || ok
+  printf 'Approved: 2026-12-14 (reviewer)\n# Plan: r2\n' > PLAN.md && git commit -q -am replan
+  expect 10 "$(arx next)" "plan changed after its review"
+  grep -q 'changed after its review' "$work/ar.out" && ok || bad "a changed plan keeps its reviewer approval"
+  jq '.plan_approval = "user"' .agent-rules.json > tmp/cfg.json && cat tmp/cfg.json > .agent-rules.json && git commit -q -am "user approval"
+  accept_tty >/dev/null 2>&1
+  expect 20 "$(arx next)" "user mode: a reviewer approval does not count"
+  expect 1 "$(arx review-done --plan)" "review-done --plan refused in user mode"
+  jq '.plan_approval = "maybe"' .agent-rules.json > tmp/cfg.json && cat tmp/cfg.json > .agent-rules.json
+  arx doctor >/dev/null; grep -q 'FIX   plan_approval' "$work/ar.out" && ok || bad "doctor accepts an invalid plan_approval"
+  git checkout -q .agent-rules.json; rm -rf tmp/review
   # > 200 changed lines → review; lockfiles do not count
   git switch -q -c agent/four main
   arx start >/dev/null

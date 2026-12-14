@@ -9,8 +9,8 @@
 #   ar check [--slice "<command>"]
 #                         run `check` (or a slice's command), verdict against the baseline
 #   ar verify             run `check` and the matching invariants on the current tree (step 6)
-#   ar review-prep        write diff and check output to tmp/review/ for the sub-agent reviewer
-#   ar review-done        record that the review was carried out and its findings handled
+#   ar review-prep [--plan]   inputs in tmp/review/ for the sub-agent reviewer (diff, or PLAN.md)
+#   ar review-done [--plan]   record the review (--plan: of PLAN.md, with plan_approval "reviewer")
 #   ar next               the one next step, by a fixed order (exit 0 finish, 10 act, 20 wait)
 #   ar report             commands run with exit codes, baseline, review, warnings (step 8)
 #   ar doctor             tools, hooks and configuration; prints the fix for each problem
@@ -367,9 +367,24 @@ review_current() {
   [ -n "$r" ] && git merge-base --is-ancestor "$r" HEAD 2>/dev/null && [ "$(numstat_lines "$r" HEAD)" -le 50 ]
 }
 
+# Plan review (plan_approval "reviewer"): the reviewer reads PLAN.md before anything is built.
+# The record holds the plan's hash without "Approved:" lines; any later change to the plan voids it.
+plan_hash() { grep -v '^Approved: ' PLAN.md 2>/dev/null | ar_sha256; }
+plan_mode() { case "$(cfgq '.plan_approval // "user"')" in reviewer) echo reviewer ;; *) echo user ;; esac; }
+plan_reviewed() { [ -f PLAN.md ] && [ "$(cat "$note/plan-reviewed" 2>/dev/null)" = "$(plan_hash)" ]; }
+
 cmd_review_prep() {
   need_note
-  mkdir -p tmp/review
+  if [ "${1:-}" = --plan ]; then
+    [ -f PLAN.md ] || die "review-prep --plan: no PLAN.md"
+    mkdir -p tmp/review; rm -f tmp/review/diff.patch tmp/review/diffstat.txt tmp/review/check.txt
+    grep -v '^Approved: ' PLAN.md > tmp/review/PLAN.md
+    echo "plan" > tmp/review/MODE
+    echo "Plan review inputs in tmp/review/ (PLAN.md, MODE=plan). Start the sub-agent reviewer with the task text;"
+    echo "change the plan for each blocking finding (and commit it), then: ar review-done --plan"
+    return 0
+  fi
+  mkdir -p tmp/review; rm -f tmp/review/MODE
   git diff "$(start_commit)" HEAD "${EXCL[@]}" > tmp/review/diff.patch
   git diff --stat "$(start_commit)" HEAD "${EXCL[@]}" > tmp/review/diffstat.txt
   cp "$note/out/check.out" tmp/review/check.txt 2>/dev/null || echo "(no check output recorded; run ar verify)" > tmp/review/check.txt
@@ -377,7 +392,18 @@ cmd_review_prep() {
   echo "Review inputs in tmp/review/ ($(diff_lines) changed lines, committed only). Start the sub-agent reviewer on them;"
   echo "fix each finding (step 5) or list it with a reason under \"Open items\", then: ar review-done"
 }
-cmd_review_done() { need_note; git rev-parse HEAD > "$note/reviewed"; echo "Review recorded for $(git rev-parse --short HEAD)."; }
+cmd_review_done() {
+  need_note
+  if [ "${1:-}" = --plan ]; then
+    [ "$(plan_mode)" = reviewer ] || die "review-done --plan: plan_approval is \"user\" — the user approves the plan"
+    [ -f PLAN.md ] || die "review-done --plan: no PLAN.md"
+    [ -z "$(git status --porcelain -- PLAN.md)" ] || die "review-done --plan: commit PLAN.md first"
+    plan_hash > "$note/plan-reviewed"
+    echo "Plan review recorded. Add \"Approved: $(date +%F) (reviewer)\" at the top of PLAN.md, commit, ar next."
+    return 0
+  fi
+  git rev-parse HEAD > "$note/reviewed"; echo "Review recorded for $(git rev-parse --short HEAD)."
+}
 
 # --- next -----------------------------------------------------------------------------------
 say() { printf '%s\n' "$*"; }
@@ -405,8 +431,21 @@ cmd_next() {
   if [ "$(class)" = risky ]; then
     [ -f PLAN.md ] || act "class risky: write PLAN.md (skill plan-and-slice), commit it"
     [ -z "$(git status --porcelain -- PLAN.md)" ] || act "commit PLAN.md"
-    grep -q '^Approved: ' PLAN.md || wait_user "waiting for plan approval" \
-      "(If the task itself approves the plan, add \"Approved: $(date +%F)\" at the top of PLAN.md, commit it and run ar next again.)"
+    # A user's approval is a plain "Approved: <date>". "(reviewer)" counts only with plan_approval
+    # "reviewer" and a plan review recorded for exactly this plan.
+    if grep -q '^Approved: ' PLAN.md && ! grep '^Approved: ' PLAN.md | grep -qv '(reviewer)'; then
+      [ "$(plan_mode)" = reviewer ] || wait_user "waiting for plan approval" \
+        "PLAN.md is approved only by the reviewer, but plan_approval is \"user\": the user approves the plan. (If the task itself approves it, replace the line with \"Approved: $(date +%F)\".)"
+      plan_reviewed || act "the plan changed after its review (or none is recorded): remove the Approved line, ar review-prep --plan, sub-agent reviewer, ar review-done --plan"
+    fi
+    if ! grep -q '^Approved: ' PLAN.md; then
+      if [ "$(plan_mode)" = reviewer ]; then
+        plan_reviewed || act "plan approval by review (plan_approval \"reviewer\"): ar review-prep --plan, sub-agent reviewer on tmp/review/, change the plan for blocking findings and commit, ar review-done --plan"
+        act "add \"Approved: $(date +%F) (reviewer)\" at the top of PLAN.md, commit it, ar next"
+      fi
+      wait_user "waiting for plan approval" \
+        "(If the task itself approves the plan, add \"Approved: $(date +%F)\" at the top of PLAN.md, commit it and run ar next again.)"
+    fi
   fi
 
   local d; d="$(dirty_paths)"
@@ -507,6 +546,10 @@ cmd_doctor() {
     else say "FIX   .agent-rules.json is not valid JSON — hooks and ar ignore it until it is fixed"; bad=1; fi
     if [ -n "$check_cmd" ]; then say "ok    check: $check_cmd"
     else say "FIX   no check — end states stay \"unverified\"; ask the user for a fast check command"; bad=1; fi
+    case "$(cfgq '.plan_approval // "user"')" in
+      user|reviewer) say "ok    plan_approval: $(plan_mode)" ;;
+      *) say "FIX   plan_approval must be \"user\" or \"reviewer\" (now: $(cfgq '.plan_approval')); read as \"user\""; bad=1 ;;
+    esac
   else
     say "FIX   .agent-rules.json missing — bash <agent-rules>/v3/install.sh $root"; bad=1
   fi
@@ -536,8 +579,8 @@ case "$sub" in
   start) cmd_start "$@" ;;
   check) cmd_check "$@" ;;
   verify) cmd_verify ;;
-  review-prep) cmd_review_prep ;;
-  review-done) cmd_review_done ;;
+  review-prep) cmd_review_prep "$@" ;;
+  review-done) cmd_review_done "$@" ;;
   next|status) cmd_next ;;
   report) cmd_report ;;
   doctor) cmd_doctor ;;

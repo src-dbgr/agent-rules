@@ -67,3 +67,9 @@ Door: one-way | two-way — <how the change is undone; for migrations: down migr
 `Approved: <date>` at the top — only now; the template deliberately leaves it out —
 and commit `PLAN.md`. If the implementation later deviates, extend the plan (section
 "Deviations") instead of silently changing it.
+
+With `"plan_approval": "reviewer"` in `.agent-rules.json` the sub-agent `reviewer` approves
+instead of the user: `ar review-prep --plan`, start `reviewer` with the task text, change and
+commit the plan for every blocking finding, `ar review-done --plan`, then add
+`Approved: <date> (reviewer)`. A finding that the user must decide is never resolved by you:
+end *waiting for plan approval*. Changing the plan after the review voids it (`ar next` says so).

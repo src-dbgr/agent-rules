@@ -1,12 +1,15 @@
 # Changelog — agent-rules (Gesetzbuch)
 
-Alle nennenswerten Änderungen an diesem Gesetzbuch werden hier dokumentiert.
-Das Regelwerk verlangt für jede Änderung eine **bewusste Versionserhöhung**
-(`AGENTS.md` §8, `README.md`); dieses Changelog macht diese Historie nachvollziehbar
-(Auditierbarkeit, vgl. `AGENTS.md` §3.12 Compliance/Governance).
+Alle nennenswerten Änderungen an diesem Gesetzbuch werden hier dokumentiert. Das Regelwerk
+verlangt für jede Änderung eine **bewusste Versionserhöhung** (`AGENTS.md` §8, `README.md`); dieses
+Changelog macht diese Historie nachvollziehbar (Auditierbarkeit, vgl. `AGENTS.md` §3.12).
 
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/);
 Versionierung semantisch (MAJOR.MINOR.PATCH) auf das Gesetzbuch als Ganzes.
+
+## v3 3.2.0 — 2026-12-14
+
+- Added `plan_approval` in the project config: `"user"` (default, as before) or `"reviewer"`, which lets the sub-agent `reviewer` approve a *risky* plan after a plan review (`ar review-prep --plan`, `ar review-done --plan`, then `Approved: <date> (reviewer)`); a later change to the plan voids it, and findings that belong to the user still wait for the user. Schema, template, `ar doctor`, core step 4, skill `plan-and-slice`, agent `reviewer`; 406 test cases. Update by running `v3/install.sh` again.
 
 ## v3 3.1.0 — 2026-12-14
 
@@ -27,7 +30,6 @@ Closed loop: what can be checked is decided by scripts, the agent judges (ideas 
 
 ### Fixed
 - Script installs lost the stop check after `/clear`: `v3/install.sh` registered SessionStart for `startup` only; it now registers every source and migrates old entries.
-- Stale "draft" wording in `docs/v3/DESIGN.md` and the CI file.
 
 ## v3 3.0.1 — 2026-12-06
 

@@ -54,6 +54,14 @@
         }
       }
     },
+    "plan_approval": {
+      "enum": [
+        "user",
+        "reviewer"
+      ],
+      "default": "user",
+      "description": "Who approves PLAN.md of a risky task: the user (default) or the sub-agent reviewer after a plan review (core step 4). Irreversible actions stay \"only when ordered\"."
+    },
     "invariants": {
       "type": "array",
       "items": {
