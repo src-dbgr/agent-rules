@@ -602,20 +602,33 @@ PY
   printf 'Approved: 2026-12-14 (reviewer)\n# Plan: r2\nslice 1\n' > PLAN.md && git commit -q -am replan
   expect 10 "$(arx next)" "plan changed after its review"
   grep -q 'changed after its review' "$work/ar.out" && ok || bad "a changed plan keeps its reviewer approval"
-  # verdict "user": a decision of the user waits
+  # verdict "user": a decision of the user waits; one verdict per prepared review
   printf '# Plan: r3\nslice 1: delete user accounts\n' > PLAN.md && git commit -q -am r3
-  arx review-prep --plan >/dev/null; expect 0 "$(arx review-done --plan user)" "review-done --plan user"
+  arx review-prep --plan >/dev/null
+  expect 1 "$(arx review-done)" "bare review-done while a plan review is prepared"
+  expect 0 "$(arx review-done --plan user)" "review-done --plan user"
   expect 20 "$(arx next)" "a decision for the user waits"
   grep -q 'waiting for plan approval' "$work/ar.out" && ok || bad "verdict user does not wait for plan approval"
+  expect 1 "$(arx review-done --plan approve)" "a second verdict without a new review-prep"
+  # the reviewer's copy must be the prepared plan
+  arx review-prep --plan >/dev/null; echo 'injected' >> tmp/review/PLAN.md
+  expect 1 "$(arx review-done --plan approve)" "review-done with a changed reviewer copy"
+  rm -rf tmp/review
   # user mode: reviewer approvals and near-misses do not count
   jq '.plan_approval = "user"' .agent-rules.json > tmp/cfg.json && cat tmp/cfg.json > .agent-rules.json && git commit -q -am "user approval"
   accept_tty >/dev/null 2>&1
   printf 'Approved: 2026-12-14 (reviewer)\n# Plan: r3\nslice 1\n' > PLAN.md && git commit -q -am rv
   expect 20 "$(arx next)" "user mode: a reviewer approval does not count"
   printf 'Approved: 2026-12-14 (Reviewer)\n# Plan: r3\nslice 1\n' > PLAN.md && git commit -q -am rv2
-  expect 10 "$(arx next)" "user mode: a near-miss reviewer line is invalid, not a user approval"
+  expect 20 "$(arx next)" "user mode: a near-miss reviewer line is no user approval"
   expect 1 "$(arx review-done --plan approve)" "review-done --plan refused in user mode"
-  arx report >/dev/null; grep -q 'Plan: PLAN.md has an invalid approval line' "$work/ar.out" && ok || bad "ar report does not show the plan approval state"
+  arx report >/dev/null; grep -q 'Plan: not approved by the user' "$work/ar.out" && ok || bad "ar report does not show the plan approval state"
+  # user mode keeps the old reading: an approval below the title counts
+  printf '# Plan: r3\n\nApproved: 2026-12-10 after review with Sam\nslice 1\n' > PLAN.md && git commit -q -am legacy
+  arx next >/dev/null; grep -q 'waiting for plan approval' "$work/ar.out" && bad "user mode refuses an approval below the title" || ok
+  # unreadable PLAN.md fails closed
+  chmod 000 PLAN.md; r="$(arx next)"; chmod 644 PLAN.md
+  [ "$r" != 0 ] && ! grep -q 'ar verify\|End state: done' "$work/ar.out" && ok || bad "unreadable PLAN.md lets the work go on: $(cat "$work/ar.out")"
   for v in '"reviewer\n"' '"Reviewer"' 'true' '["reviewer"]'; do
     jq --argjson v "$v" '.plan_approval = $v' .agent-rules.json > tmp/cfg.json && cat tmp/cfg.json > .agent-rules.json
     arx doctor >/dev/null; grep -q 'FIX   plan_approval' "$work/ar.out" && ok || bad "doctor accepts plan_approval $v"

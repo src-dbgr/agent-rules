@@ -9,7 +9,7 @@ Versionierung semantisch (MAJOR.MINOR.PATCH) auf das Gesetzbuch als Ganzes.
 
 ## v3 3.2.0 — 2026-12-14
 
-- Added `plan_approval` in the project config: `"user"` (default, as before) or `"reviewer"`, which lets the sub-agent `reviewer` approve a *risky* plan after a plan review (`ar review-prep --plan`, `ar review-done --plan approve|user`, then `Approved: YYYY-MM-DD (reviewer)` as the first line). The approval is bound to the exact plan the reviewer read; only the first line may carry an approval; verdict `user` ends *waiting for plan approval*; `ar report` says who approved. An independent review (Claude Fable 5.2) found ways to smuggle content past the binding; fixed and tested (422 cases). Update by running `v3/install.sh` again.
+- Added `plan_approval` in the project config: `"user"` (default, as before) or `"reviewer"`, which lets the sub-agent `reviewer` approve a *risky* plan after a plan review (`ar review-prep --plan`, `ar review-done --plan approve|user`, then `Approved: YYYY-MM-DD (reviewer)` as the first line). The approval is bound to the exact plan the reviewer read; only the first line may carry an approval; verdict `user` ends *waiting for plan approval*; `ar report` says who approved. With `"user"`, approvals read as before (an `Approved: <date>` line anywhere; a reviewer line alone does not count). Two independent reviews (Claude Fable 5.2) found ways past the binding and a fail-open on an unreadable plan; fixed and tested (427 cases). Update by running `v3/install.sh` again.
 
 ## v3 3.1.0 — 2026-12-14
 
