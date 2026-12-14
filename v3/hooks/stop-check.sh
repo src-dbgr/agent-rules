@@ -9,8 +9,13 @@
 #   no record from session-start.sh                  → let through (log)
 #   content hash unchanged since start               → let through
 #   no check in .agent-rules.json                    → let through
-#   check green within check_timeout_s               → let through
+#   same tree already passed `check` in this session → let through (no re-run)
+#   check green within check_timeout_s               → claim check (below)
+#   check red, but only with errors from the branch
+#     note's baseline                                → claim check (below)
 #   check red, timeout, tool missing                 → exit 2 with output (once)
+#   claim check: the reply says "End state: done", a branch note exists, and `ar next`
+#     does not finish with done                      → exit 2 with the next step (once)
 #   error in the hook itself                         → let through (log), never hold
 #
 # How the agent reacts to the block is governed by core "Hooks and permissions".
@@ -65,12 +70,47 @@ check="$(jq -r '.check // empty' "$cfg")"
 [ -n "$check" ] || exit 0
 timeout_s="$(jq -r '.check_timeout_s // 300' "$cfg")"
 
+# Claim check: a reply that says "done" while `ar next` has a step left is blocked once.
+claim_check() {
+  [ "$event" = "Stop" ] || exit 0
+  local claim ar note nx nrc=0
+  claim="$(ar_last_claim "$input")"
+  [ "$claim" = "done" ] || exit 0
+  note="$(ar_note_dir 2>/dev/null)" && [ -f "$note/start-commit" ] || exit 0
+  ar="$here/../bin/ar"; [ -x "$ar" ] || ar="$root/.claude/agent-rules/ar"
+  [ -x "$ar" ] || exit 0
+  nx="$("$ar" next 2>&1)" || nrc=$?
+  if [ $nrc -eq 0 ] && printf '%s' "$nx" | grep -q 'End state: done'; then exit 0; fi
+  {
+    printf 'agent-rules stop-check: your reply says "End state: done", but the workflow state disagrees.\n'
+    printf 'ar next says:\n%s\n' "$nx"
+    printf 'Do that step, or correct the end state in your reply (core, end states).\n'
+  } >&2
+  exit 2
+}
+
+key_green="$dir/green-${sid:-none}"
+if [ "$event" = "Stop" ] && [ "$(cat "$key_green" 2>/dev/null)" = "$now_hash $check" ]; then
+  claim_check
+fi
+
 rc=0
 (cd "$root" && perl -e 'alarm shift; exec @ARGV' "$timeout_s" bash -c "$check") > "$out" 2>&1 || rc=$?
 
+if [ $rc -ne 0 ] && [ "$event" = "Stop" ] && [ $rc -ne 142 ] && [ $rc -ne 126 ] && [ $rc -ne 127 ]; then
+  # Only errors that the branch note's baseline already shows → counts as passing (core, terms)
+  bnote="$(ar_note_dir 2>/dev/null || true)"
+  if [ -n "$bnote" ] && [ -f "$bnote/baseline/check.rc" ] && [ "$(cat "$bnote/baseline/check.rc")" != 0 ] &&
+     [ -z "$(ar_new_errors "$out" "$bnote/baseline/check.out")" ]; then
+    log "check red only with baseline errors — let through"
+    rc=0
+  fi
+fi
+
 if [ $rc -eq 0 ]; then
-  [ "$event" = "TaskCompleted" ] && rm -f "$dir/task-$key"
-  exit 0
+  [ "$event" = "TaskCompleted" ] && { rm -f "$dir/task-$key"; exit 0; }
+  printf '%s %s\n' "$now_hash" "$check" > "$key_green"
+  claim_check
 fi
 if [ "$event" = "TaskCompleted" ]; then echo $(( n + 1 )) > "$dir/task-$key"; fi
 

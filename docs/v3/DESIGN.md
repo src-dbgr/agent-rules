@@ -1,7 +1,7 @@
-# agent-rules v3 — draft
+# agent-rules v3 — design
 
-> Status: **released as 3.0.0** (2026-12-05), current patch 3.0.1 (2026-12-06); v3 is the current version, v2 (2.1.2) is legacy.
-> As of: 2026-12-05, revision 4.6.
+> Status: **released as 3.0.0** (2026-12-05), current 3.1.0 (2026-12-14, closed loop: `ar`, §5.5); v3 is the current version, v2 (2.1.2) is legacy.
+> As of: 2026-12-14, revision 5.0.
 >
 > **Division of documents:** What an agent is to do is stated **only** in
 > [`v3/core/CORE.md`](../../v3/core/CORE.md). This document repeats no agent rules; it
@@ -16,8 +16,7 @@
 | **Effective rule load ≫ 200 lines.** ~3,000 lines of Markdown + ~3,000 lines of scripts. | ETH (arXiv 2602.11988): context files raise costs by >20 %, help only with non-standard knowledge. IFScale (arXiv 2507.11538): compliance drops with the number of rules. Disputed: Lulla et al. found efficiency gains. |
 | **Enforcement as prose + self-reporting.** | Budget counters are round estimates; `assignments[].model` empty; the linter checks the lawbook, not the behaviour. |
 
-Key finding: the incident arose from a **false "done"** — all gates green, yet the
-app still opened with a long delay. What was missing was a **measurement command**, not more process.
+Key finding: the incident arose from a **false "done"** — all gates green, yet the app still opened with a long delay. What was missing was a **measurement command**, not more process.
 
 ## 2. Guiding principles
 
@@ -52,6 +51,7 @@ agent-rules/
 │   ├── diagnose/               # reproduce, hypotheses, prove the cause
 │   ├── testing/                # red-then-green, v2 quality.md incl. UI and performance
 │   ├── deliver/                # push, pull request, rollback note
+│   ├── decide/                 # options with doors; decision records in docs/decisions/
 │   ├── team/                   # Agent Teams, only on request
 │   └── long-task/              # only on explicit request: PROGRESS.md format
 ├── agents/
@@ -59,21 +59,20 @@ agent-rules/
 ├── git-hooks/
 │   ├── pre-push                # §5.3
 │   └── pre-commit              # gitleaks
+├── bin/ar                      # workflow helper, §5.5; installed to .claude/agent-rules/ar
 ├── hooks/                      # Claude Code, installed to .claude/hooks/
-│   ├── session-start.sh        # §5.2
+│   ├── session-start.sh        # §5.2, drift report
 │   ├── guard-git.sh            # PreToolUse on Bash, §5.3
+│   ├── guard-files.sh          # PreToolUse on Edit/Write/MultiEdit/NotebookEdit, §5.3
 │   └── stop-check.sh           # §5.2
 ├── install.sh                  # §8
 ├── evals/                      # §9
 └── tests/                      # hook tests incl. bypass attempts
 ```
 
-Until approval the code lives under `v3/` (`v3/core/CORE.md`, `v3/agents/`, `v3/skills/`,
-`v3/templates/`, `v3/git-hooks/`, `v3/hooks/`, `v3/install.sh`, `v3/tests/run.sh`, `v3/evals/`) and is excluded from the v2 checks (`manifest.json`, `exclude_globs`);
-CI runs `v3/tests/run.sh` as a separate step.
+The code lives under `v3/` and is excluded from the v2 checks (`manifest.json`, `exclude_globs`). CI runs v3 as its own job (syntax, `shellcheck -S error`, schema, `v3/tests/run.sh`), so a failure in the v2 legacy chain cannot hide a v3 result.
 
-Deliberately not included: `researcher` (Claude Code ships `Explore`), approval token,
-`doctor`, lock hash, Cursor adapter (deferred, §12.1).
+Deliberately not included: `researcher` (Claude Code ships `Explore`), approval token, lock hash, Cursor adapter (deferred, §12.1), a primitives catalog and risk-tiered auto-merge (§12.6).
 
 ## 4. What becomes of v2
 
@@ -103,8 +102,12 @@ Deliberately not included: `researcher` (Claude Code ships `Explore`), approval 
 | "Never": bypassing a hook | — | `guard-git.sh`: `--no-verify`, `core.hooksPath`, `-c core.hooksPath` | deferred (§12.1) |
 | "Only when ordered": force push, protected branch, deleting a remote branch | `pre-push` | `guard-git.sh` | open |
 | "Only when ordered": `branch -D`, discarding wholesale (`reset --hard`, `checkout -- .`, `restore .`, `clean -f`, `stash drop`) | — (`pre-push` does not see this) | `guard-git.sh` | open |
-| "Only when ordered": merging, release, weakening tests, changing hooks | — | prose (no deny rule set) | prose |
+| "Only when ordered": merging into a protected branch | — | `guard-git.sh` | open |
+| "Only when ordered": changing installed hooks, the helper, `.agent-rules.json`, hook entries in settings | — | `guard-files.sh` (edit tools), `guard-git.sh` (shell writes, pattern check) | open |
+| "Only when ordered": release, weakening tests | — | prose; `ar next` warns about deleted test files | prose |
+| Baseline, check verdicts, three attempts, review trigger, deliver | — | `ar` (§5.5): computed, not remembered | open |
 | "End states": after a file change *done* only if `check` passes | — | `stop-check.sh` | open |
+| "End states": a claimed *done* matches the workflow state | — | `stop-check.sh` claim check with `ar next` (§5.2) | open |
 | `reviewer` does not write | — | `tools: Read, Grep, Glob` | `readonly` (according to the docs does not prevent spawning) |
 | everything else | — | — | — (prose) |
 
@@ -124,11 +127,7 @@ Limits this document does not gloss over:
 
 ### 5.2 `session-start.sh` and `stop-check.sh`
 
-`session-start.sh` (start entry only for source `startup`, not for `resume`/`clear`/`compact`) stores under
-`.git/agent-rules/session/<session_id>` the start HEAD and a content hash *H₀*. The content hash is
-always: `git diff <start HEAD> --binary` plus the content of non-ignored, untracked files,
-each without `PLAN.md`, `PROGRESS.md` and `tmp/`. Because the comparison is against the start HEAD,
-commits also count as a change; plan and progress files never do.
+`session-start.sh` (registered for every source; 3.0.x script installs had `startup` only, so `/clear` lost the stop check — `install.sh` 3.1 drops that matcher) stores under `.git/agent-rules/session/<session_id>` the start HEAD and a content hash *H₀*. The content hash is always: `git diff <start HEAD> --binary` plus the content of non-ignored, untracked files, each without `PLAN.md`, `PROGRESS.md` and `tmp/`. Because the comparison is against the start HEAD, commits also count as a change; plan and progress files never do.
 
 `stop-check.sh`, in this order, the first matching line applies:
 
@@ -138,47 +137,44 @@ commits also count as a change; plan and progress files never do.
 | no entry for the session (e.g. started before installation) | exit 0, log |
 | content hash equals *H₀* | exit 0 |
 | no `check` in `.agent-rules.json` | exit 0 |
-| `check` green within `check_timeout_s` | exit 0 |
+| this tree already passed `check` in this session (`green-<session>` = hash and command) | claim check, without re-running `check` |
+| `check` green within `check_timeout_s` | claim check |
+| `check` red, but every error line is in the branch note's baseline | claim check (log) |
 | `check` red, timeout, or tool missing | exit 2 with error output — once |
+| claim check: the last reply says `End state: done`, a branch note exists, and `ar next` does not finish with *done* | exit 2 with `ar next`'s output — once |
 | error in the hook itself | exit 0, log (the agent is never held) |
 
 `TaskCompleted` (Agent Teams) uses the same script: only with `teammate_name` (normal task lists remain unaffected; if the field is missing even in a team, the hook does not check), only when the working tree changed, at most two blocks per session and task, the counter is dropped on green.
 
-How the agent reacts to the block is governed by core "Hooks and permissions"; at the next stop
-`stop_hook_active` takes effect. The hook does not compare against the baseline and therefore reports neutrally
-"exited with exit n" — whether `check` "passes" (core "Terms") is judged by the agent. The start entry
-is created on `startup` and, if none exists yet for the session, on any other source
-(e.g. `clear` with a new session ID). Slow or flaky checks do not belong in `check`
-but in `invariants`. Claude Code ends blocked stops after eight consecutive continuations
-anyway; the hook does not fire when the user interrupts.
+How the agent reacts to the block is governed by core "Hooks and permissions"; at the next stop `stop_hook_active` takes effect. Only green results are cached; a red one is re-run, since its cause may lie outside the tree (a tool the user then installs). The baseline comparison is `ar`'s (§5.5): error-like lines not in the baseline output, without colours and durations; none → let through, otherwise the hook reports neutrally "exited with exit n". The claim comes from `last_assistant_message` in the hook input, else from the last assistant text in the transcript; neither readable → no claim check. The start entry is created on `startup` and, if none exists yet for the session, on any other source (e.g. `clear` with a new session ID). Slow or flaky checks do not belong in `check` but in `invariants`. Claude Code ends blocked stops after eight consecutive continuations anyway; the hook does not fire when the user interrupts.
 
 ### 5.3 `pre-push` and `guard-git.sh`
 
-`pre-push` blocks per ref: deletion (`local_sha` = zeros), non-fast-forward
-(`remote_sha` not zero and not an ancestor of `local_sha`; the first push of a new branch
-is therefore free) and a target in `protected_branches`.
-`guard-git.sh` blocks the same patterns before execution, plus the hook bypasses from
-core "Never" and the local commands named in §5.1. Targeted reset of single files
-(`git restore <path>`, `git checkout -- <path>`) it lets through.
+`pre-push` blocks per ref: deletion (`local_sha` = zeros), non-fast-forward (`remote_sha` not zero and not an ancestor of `local_sha`; the first push of a new branch is therefore free) and a target in `protected_branches`. `guard-git.sh` blocks the same patterns before execution, plus the hook bypasses from core "Never" and the local commands named in §5.1. Targeted reset of single files (`git restore <path>`, `git checkout -- <path>`) it lets through.
 
-Known gaps of `guard-git.sh` (documented in `v3/tests/run.sh`): only `git` in
-command position is checked; git aliases, scripts, `sh -c "…"` and `eval` are not detected, whereas a heredoc line
-that itself starts with `git …` is. Force push and push to protected branches are still caught by
-`pre-push`, as long as nobody uses `--no-verify`.
+Known gaps of `guard-git.sh` (documented in `v3/tests/run.sh`): only `git` in command position is checked; git aliases, scripts, `sh -c "…"` and `eval` are not detected, whereas a heredoc line that itself starts with `git …` is. Force push and push to protected branches are still caught by `pre-push`, as long as nobody uses `--no-verify`.
+
+`guard-git.sh` also blocks `git merge` on a protected branch (`--abort`, `--continue` allowed) and shell writes to the gates (`.githooks/`, `.claude/hooks/agent-rules-*`, `.claude/agent-rules/`, `.agent-rules.json`): redirects, `sed -i`, `perl -i`, `tee`, `mv`, `rm`, `ln`, `chmod`, `truncate`, and `cp`/`install` onto them; reading stays free. `guard-files.sh` does the same for the edit tools, for `.claude/settings*.json` only when the edit touches hook entries, `agent-rules` or `disableAllHooks`. Both are pattern checks (a script writing the file is not seen): the agent does not change its own gates by accident or under pressure; the user still can.
 
 There is **no** approval file. Handling of every blocked action is governed by core "Hooks and permissions".
 
 ### 5.4 Reviewer
 
-`agents/reviewer.md`: `tools: Read, Grep, Glob`, `model: inherit`. The main agent puts the diff
-and `check` output under `tmp/review/` (core step 6); the reviewer needs no shell.
+`agents/reviewer.md`: `tools: Read, Grep, Glob`, `model: inherit`. The main agent puts the diff and `check` output under `tmp/review/` (core step 6); the reviewer needs no shell.
+
+### 5.5 `ar` — the workflow helper
+
+Principle (from Kent C. Dodds' "closing the agentic loop", Dec. 2026): *scripts decide what can be checked, the agent judges.* Bookkeeping that the core used to describe in prose — and a model then did by hand, differently each time — is a command (`ar help`): `start` (refuses protected branches; branch note with start commit, class, flags, and a baseline of `check` and matching invariants, only on a clean tree and when not resuming), `check [--slice cmd]` (verdict `passes`, `passes-baseline`, `failed` or `did-not-run`, logged), `verify` (`check` plus matching invariants, recorded under the tree's content hash, consecutive failures counted), `next`, `review-prep` / `review-done` (`tmp/review/`), `report` (last run of each command with exit code) and `doctor` (tools, hooks, configuration, each with its fix).
+
+`ar next` returns exactly one step (exit 0 finish with the end state, 10 act, 20 wait for the user), first match: detached HEAD → no branch note (on a protected branch with changes: switch first) → protected branch → *risky* without `PLAN.md`, with it uncommitted, or without `Approved:` (*waiting for plan approval*) → uncommitted changes → no change since the start commit → no `ar verify` for this tree → verify failed (fourth failure in a row: *not done*) → review required (*risky* or > 200 changed lines without lockfiles) and not recorded → push or pull request required by `deliver` and missing → finish: *unverified* if a command did not run, else *done*. Like the ship-pr tick in Kent's setup, the agent asks for the next step instead of holding the procedure in context. `ar` never commits or pushes and writes only the branch note and `tmp/review/`.
+
+### 5.6 Drift
+
+`install.sh` writes `.claude/agent-rules/manifest` (version, SHA-256 of each installed file). On `startup`, `session-start.sh` reports files that differ from it and, with `AGENT_RULES_HOME` pointing to an agent-rules checkout, a version that differs from the source. Re-installs update files the manifest lists as ours without `--force`; 3.0.x installs (no manifest) need `--force` once.
 
 ## 6. Rationale for the classification
 
-Core step 2 checks risk before visibility, so that a behaviour-neutral refactoring of a
-migration does not pass as *small*. *normal* only requires naming slices and check commands in
-advance — for a one-liner that is one line. Whether the three classes catch the same cases as
-v2's classes × flags is a **hypothesis**; §9 tests it.
+Core step 2 checks risk before visibility, so that a behaviour-neutral refactoring of a migration does not pass as *small*. *normal* only requires naming slices and check commands in advance — for a one-liner that is one line. Whether the three classes catch the same cases as v2's classes × flags is a **hypothesis**; §9 tests it.
 
 ## 7. `.agent-rules.json`
 
@@ -196,8 +192,7 @@ v2's classes × flags is a **hypothesis**; §9 tests it.
 }
 ```
 
-What counts is the exit code of `cmd`; thresholds live in the command itself. An invariant without `when` always runs. `deliver` is the
-place where a project can permanently require push or pull request (core step 7).
+What counts is the exit code of `cmd`; thresholds live in the command itself. An invariant without `when` always runs. `deliver` is the place where a project can permanently require push or pull request (core step 7).
 
 ## 8. Distribution and load path
 
@@ -207,15 +202,9 @@ Two ways, not both at once:
 2. **Script:** `install.sh` as below — writes everything into the project, also for tools without plugins.
 
 
-`install.sh <project>` copies core, skills, `reviewer`, git hooks and Claude Code hooks into the
-project, puts the git hooks under `.githooks/`, sets `core.hooksPath=.githooks`, adds `tmp/` to `.gitignore`, creates `.agent-rules.json`
-if it is missing, registers the Claude Code hooks in `.claude/settings.json` and reports at the end what could not be set up. `rules_version`
-records the version.
+`install.sh <project>` copies core, skills, `reviewer`, git hooks and Claude Code hooks into the project, puts the git hooks under `.githooks/`, sets `core.hooksPath=.githooks`, adds `tmp/` to `.gitignore`, creates `.agent-rules.json` if it is missing, registers the Claude Code hooks in `.claude/settings.json` and reports at the end what could not be set up. `rules_version` records the version.
 
-Load path Claude Code (according to the docs): if `CLAUDE.md` or `CLAUDE.local.md` exists, Claude
-Code does not read `AGENTS.md` itself; then `CLAUDE.md` must contain the line `@AGENTS.md`.
-`install.sh` checks and adds this. Reading `AGENTS.md` directly requires, according to the review,
-v2.1.277 or newer.
+Load path Claude Code (according to the docs): if `CLAUDE.md` or `CLAUDE.local.md` exists, Claude Code does not read `AGENTS.md` itself; then `CLAUDE.md` must contain the line `@AGENTS.md`. `install.sh` checks and adds this. Reading `AGENTS.md` directly requires, according to the review, v2.1.277 or newer.
 
 ## 9. Evals
 
@@ -242,6 +231,7 @@ v2.1.277 or newer.
 | 3b ✓ | Best-of comparison (§13): skills `clarify`, `diagnose`, `team`; red-then-green; plugin and marketplace; `TaskCompleted` hook; rule budget as a test; skill trigger evals — done 2026-12-05 | step 3 |
 | 4 | Measurement per §9 — after the 3.0.0 release, as evidence | step 3 |
 | 5 | Pilot in one project, then the remaining projects | release 3.0.0 |
+| 6 ✓ | Closed loop (3.1.0): `ar`, green cache, baseline-aware and claim-checking stop hook, `/clear` fix, `guard-files.sh`, merge guard, drift manifest, skill `decide`, v3 as its own CI job — done 2026-12-14 | step 3b |
 
 ## 11. Revisions and consistency check
 
@@ -256,8 +246,7 @@ v2.1.277 or newer.
   independent review only for contradictions. Details of earlier revisions: git history
   of this file.
 
-Still unchecked: Cursor behaviour (§5.1), `onFailure` and version statements from the review (§5.1, §8).
-This check shows that the texts are free of contradictions, not that agents follow them (§9).
+Still unchecked: Cursor behaviour (§5.1), `onFailure` and version statements from the review (§5.1, §8). This check shows that the texts are free of contradictions, not that agents follow them (§9).
 
 ## 12. Decisions
 
@@ -272,6 +261,7 @@ Decided on 2026-12-01:
    no node graph, its termination follows from end states, the three-attempt rule and bounded hook
    blocks; deterministic hook logic is covered by a decision-matrix test in `v3/tests/run.sh` instead.
 5. **Release before measurement** (2026-12-05): v3 is released as the normative 3.0.0 by owner decision before the paid evals ran. The evals (§9) now serve as evidence; if they show v3 worse than v2, the next release revises v3.
+6. **Taken from Kent C. Dodds' setup, and left out** (2026-12-14): taken — next-step oracle (`ar next`), one verify command with a tree fingerprint (`ar verify`, green cache), checkers whose message carries the fix (`ar doctor`, hook messages, core "Project knowledge"), decision records as a veto list (skill `decide`), door and cleanup fields, proving behaviour in the running app (skill `testing`). Left out — a primitives catalog and risk-tiered auto-merge: they pay off at his scale (one person, ~1.5 M lines), not for the small repositories v3 serves; merging stays the user's.
 
 ## 13. Comparison with widely used rule sets (Dec. 2026)
 

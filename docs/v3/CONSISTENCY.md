@@ -67,12 +67,18 @@ Both parts are updated with every change to the core.
 | 57 | `reviewer` without a check command ↔ return *unverified* | *unverified* applies only to change assignments; the reviewer returns *done* or *not done*. |
 | 58 | Skills `diagnose`/`testing` ↔ `.agent-rules.json` and tests | Invariants only proposed, test deletions only when ordered (core "Only when ordered"). |
 | 59 | Test first ↔ non-testable behaviour | Core step 5 applies to testable behaviour; otherwise the report names the substitute check (skill `testing`). |
-| 60 | Stop hook message ↔ *passes* against the baseline | The hook reports neutrally ("exited with exit n") and refers to core "Terms"; the agent judges whether `check` passes. |
+| 60 | Stop hook message ↔ *passes* against the baseline | Since 3.1 the hook and `ar` share one comparison (error lines not in the baseline); none → let through. Otherwise it reports neutrally ("exited with exit n"); whether an error is the one the task fixes, the agent judges. |
 | 61 | Content hash ↔ working directory | Hash and status check always run from the repo root (`git -C <root>`). |
 | 62 | `guard-git.sh` ↔ text in heredocs and messages | Only `git` in command position is checked; lines that themselves start with `git …` remain a known source of false alarms (DESIGN §5.3). |
 | 63 | Sub-agent in the plugin ↔ outdated core block in `AGENTS.md` | The sub-agent excerpt carries the same precedence sentence as the main agent's. |
 | 64 | Skill `clarify` for *small*/*normal* | The result comes before the slice list from step 4 and in the report; `PLAN.md` only for *risky*. |
-| 65 | `/clear` with a new session ID ↔ stop check | `session-start.sh` creates a start entry if none exists yet for the session. |
+| 65 | `/clear` with a new session ID ↔ stop check | `session-start.sh` creates a start entry if none exists yet for the session; since 3.1 `install.sh` registers it for every source (3.0.x: `startup` only, so this did not happen in script installs). |
+| 66 | Core steps 3–8 ↔ `ar` | The core names the `ar` command for each piece of bookkeeping; `ar` does not decide what the core leaves to judgement (class, slices, whether a baseline error is the one being fixed, review findings). Without `ar` the core still reads as a manual procedure. |
+| 67 | `ar next` ↔ end states | `ar next` computes only *waiting for plan approval*, *not done* (four failed verifies), *unverified* and *done*; *waiting for answer* and the other *not done* cases stay the agent's. |
+| 68 | Claim check ↔ `stop_hook_active` | The claim check blocks once, like the check result; the next stop goes through. It runs only when a branch note exists, so projects without `ar` are untouched. |
+| 69 | "Only when ordered": changing hooks ↔ `guard-files.sh` | The guard blocks even when the user ordered it; per "Hooks and permissions" the user makes the change. Same as `guard-git.sh` for git actions. |
+| 70 | Three attempts ↔ `ar next` | Core: three attempts at the same spot. `ar next` finishes *not done* after four failed `ar verify` in a row (one initial run plus three fixes); per-spot counting stays the agent's. |
+| 71 | Skill `decide` ↔ core "Project knowledge" | The core ranks check > decision record > `AGENTS.md` line; the skill holds the record format. A decision record is a file change and goes through steps 5–6. |
 
 ## B. Scenarios
 

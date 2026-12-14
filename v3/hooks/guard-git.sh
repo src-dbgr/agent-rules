@@ -5,7 +5,9 @@
 #   core "Never":               --no-verify / commit -n, redirecting core.hooksPath
 #   core "Only when ordered": force push, push to protected branches, deleting a remote branch,
 #                            branch -D, reset --hard, checkout -f / checkout -- ., restore .,
-#                            clean -f, stash drop/clear
+#                            clean -f, stash drop/clear, merging into a protected branch,
+#                            shell writes to installed hooks and .agent-rules.json (sed -i, >,
+#                            tee, cp, mv, rm, …; guard-files.sh covers the edit tools)
 #
 # Best effort: pattern check on the command text. Aliases, scripts, eval and the like are
 # not detected (DESIGN §5.1). The git hooks in .githooks/ are more reliable.
@@ -124,6 +126,24 @@ check_segment() {
       *) break ;;
     esac
   done
+  # Shell writes to the gates (installed hooks, helper, .agent-rules.json)
+  local prot_re='(^|/)(\.githooks/|\.claude/hooks/agent-rules-|\.claude/agent-rules/|\.agent-rules\.json$)'
+  local redir_re='>[>|]?[[:space:]]*["'"'"']?([^[:space:]"'"'"']*/)?(\.githooks/|\.claude/hooks/agent-rules-|\.claude/agent-rules/|\.agent-rules\.json)'
+  [[ "$seg" =~ $redir_re ]] && block "Writing to an installed gate (hook, helper or .agent-rules.json) only when ordered; the user does it."
+  if [ $i -lt $n ]; then
+    local j inplace=0
+    case "${t[$i]##*/}" in
+      sed|perl)
+        for ((j=i+1; j<n; j++)); do case "${t[$j]}" in -i*|--in-place*|-pi*|-*i) inplace=1 ;; esac; done
+        if [ $inplace -eq 1 ]; then
+          for ((j=i+1; j<n; j++)); do [[ "${t[$j]}" =~ $prot_re ]] && block "In-place edit of an installed gate (${t[$j]}) only when ordered; the user does it."; done
+        fi ;;
+      cp|install)
+        [[ "${t[$((n-1))]}" =~ $prot_re ]] && block "Overwriting an installed gate (${t[$((n-1))]}) only when ordered; the user does it." ;;
+      mv|rm|ln|chmod|truncate|tee|unlink)
+        for ((j=i+1; j<n; j++)); do [[ "${t[$j]}" =~ $prot_re ]] && block "Changing an installed gate (${t[$j]}) only when ordered; the user does it."; done ;;
+    esac
+  fi
   # `cd DIR` / `pushd DIR` moves the working directory for the following segments.
   # A target we cannot resolve (e.g. "$VAR") makes the directory unknown ("").
   if [ $i -lt $n ] && { [ "${t[$i]}" = "cd" ] || [ "${t[$i]}" = "pushd" ]; }; then
@@ -247,6 +267,13 @@ check_segment() {
         esac
       done
       [ $del -eq 1 ] && [ $force -eq 1 ] && block "Force-deleting a branch only when ordered." ;;
+
+    merge)
+      case "${a[0]:-}" in
+        --abort|--continue|--quit|--skip) ;;
+        *) local x2; x2="$(current_branch)"
+           [ -n "$x2" ] && is_protected "$x2" && block "Merging into protected branch \"$x2\" only when ordered." ;;
+      esac ;;
 
     reset)
       for x in ${a[@]+"${a[@]}"}; do

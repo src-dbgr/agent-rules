@@ -6,8 +6,11 @@
 # Sets up in the target project:
 #   core            between markers in AGENTS.md; @AGENTS.md in CLAUDE.md if needed
 #   git hooks       .githooks/pre-push, .githooks/pre-commit  + core.hooksPath = .githooks
-#   Claude Code     .claude/hooks/ (guard-git, session-start, stop-check), entries in
-#                   .claude/settings.json; .claude/agents/reviewer.md; .claude/skills/*
+#   Claude Code     .claude/hooks/ (guard-git, guard-files, session-start, stop-check), entries in
+#                   .claude/settings.json; .claude/agent-rules/ar (workflow helper);
+#                   .claude/agents/reviewer.md; .claude/skills/*
+#   manifest        .claude/agent-rules/manifest (version and hashes of every installed file;
+#                   session-start.sh reports drift)
 #   configuration   .agent-rules.json (only if absent), tmp/ in .gitignore
 #
 # --hooks-only sets up only the git and Claude Code hooks (e.g. for v2 projects).
@@ -42,14 +45,28 @@ note() { missing+=("$1"); }
 warn() { warnings+=("$1"); }
 die()  { echo "install: $*" >&2; exit 1; }
 
+version="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$src/.claude-plugin/plugin.json" | head -1)"
+manifest="$target/.claude/agent-rules/manifest"
+placed=()
+sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+
+# Our earlier installs are recognised by the manifest: those files may be updated without --force.
+ours() {  # ours <target file>: true if the manifest lists it with its current hash
+  local f="${1#"$target"/}" sum
+  [ -f "$manifest" ] || return 1
+  sum="$(sha "$1" 2>/dev/null)"
+  grep -qxF "$sum  $f" "$manifest"
+}
+
 # Copies without silently overwriting foreign files
 place() {  # place <source> <target> [mode]
   local s="$1" d="$2" m="${3:-}"
-  if [ -f "$d" ] && ! cmp -s "$s" "$d" && [ $force -eq 0 ]; then
+  if [ -f "$d" ] && ! cmp -s "$s" "$d" && [ $force -eq 0 ] && ! ours "$d"; then
     die "$d exists with different content; overwrite with --force."
   fi
   mkdir -p "$(dirname "$d")"; cp "$s" "$d"
   [ -n "$m" ] && chmod "$m" "$d"
+  placed+=("${d#"$target"/}")
   return 0
 }
 
@@ -73,10 +90,10 @@ cfg="$target/.agent-rules.json"
 if [ ! -f "$cfg" ]; then
   if command -v jq >/dev/null 2>&1; then
     jq -n --arg c "$check_cmd" \
-      '{rules_version:"3.0.1", check_timeout_s:300, protected_branches:["main","master"]}
+      --arg v "$version" '{rules_version:$v, check_timeout_s:300, protected_branches:["main","master"]}
        + (if $c == "" then {} else {check:$c} end)' > "$cfg"
   else
-    printf '{\n  "rules_version": "3.0.1",\n  "check_timeout_s": 300,\n  "protected_branches": ["main", "master"]\n}\n' > "$cfg"
+    printf '{\n  "rules_version": "%s",\n  "check_timeout_s": 300,\n  "protected_branches": ["main", "master"]\n}\n' "$version" > "$cfg"
     [ -n "$check_cmd" ] && note "jq missing: --check not written to .agent-rules.json"
   fi
 fi
@@ -84,6 +101,8 @@ fi
 # --- Claude Code hooks -------------------------------------------------------------------
 if [ $git_only -eq 0 ]; then
 place "$src/hooks/guard-git.sh"      "$target/.claude/hooks/agent-rules-guard-git.sh" +x
+place "$src/hooks/guard-files.sh"    "$target/.claude/hooks/agent-rules-guard-files.sh" +x
+place "$src/bin/ar"                  "$target/.claude/agent-rules/ar" +x
 place "$src/hooks/agent-rules-lib.sh" "$target/.claude/hooks/agent-rules-lib.sh"
 place "$src/hooks/session-start.sh"  "$target/.claude/hooks/agent-rules-session-start.sh" +x
 place "$src/hooks/stop-check.sh"     "$target/.claude/hooks/agent-rules-stop-check.sh" +x
@@ -95,6 +114,7 @@ if command -v jq >/dev/null 2>&1; then
   stop_timeout="$(( $(jq -r '.check_timeout_s // 300' "$cfg") + 60 ))"
   tmpf="$(mktemp)"
   jq --arg guard "$hp/agent-rules-guard-git.sh" \
+     --arg gfiles "$hp/agent-rules-guard-files.sh" \
      --arg start "$hp/agent-rules-session-start.sh" \
      --arg stop  "$hp/agent-rules-stop-check.sh" \
      --argjson to "$stop_timeout" '
@@ -102,8 +122,12 @@ if command -v jq >/dev/null 2>&1; then
     .hooks //= {} |
     (if has_cmd("PreToolUse"; $guard) then . else
       .hooks.PreToolUse += [{"matcher":"Bash","hooks":[{"type":"command","command":$guard}]}] end) |
+    (if has_cmd("PreToolUse"; $gfiles) then . else
+      .hooks.PreToolUse += [{"matcher":"Edit|Write|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":$gfiles}]}] end) |
     (if has_cmd("SessionStart"; $start) then . else
-      .hooks.SessionStart += [{"matcher":"startup","hooks":[{"type":"command","command":$start}]}] end) |
+      .hooks.SessionStart += [{"hooks":[{"type":"command","command":$start}]}] end) |
+    # 3.0.x registered SessionStart for "startup" only, so /clear lost the stop check: drop that matcher.
+    .hooks.SessionStart |= map(if .matcher == "startup" and any(.hooks[]?; .command == $start) then del(.matcher) else . end) |
     (if has_cmd("Stop"; $stop) then . else
       .hooks.Stop += [{"hooks":[{"type":"command","command":$stop,"timeout":$to}]}] end) |
     (if has_cmd("TaskCompleted"; $stop) then . else
@@ -159,6 +183,15 @@ if [ $hooks_only -eq 0 ]; then
   fi
 fi
 
+# --- manifest --------------------------------------------------------------------------------
+if [ $git_only -eq 0 ]; then
+  mkdir -p "$(dirname "$manifest")"
+  {
+    echo "version $version"
+    for f in ${placed[@]+"${placed[@]}"}; do printf '%s  %s\n' "$(sha "$target/$f")" "$f"; done
+  } > "$manifest"
+fi
+
 # --- tmp/ ----------------------------------------------------------------------------------
 gi="$target/.gitignore"
 grep -qxF 'tmp/' "$gi" 2>/dev/null || printf '\n# agent-rules v3\ntmp/\n' >> "$gi"
@@ -170,7 +203,7 @@ command -v perl >/dev/null 2>&1     || note "perl missing: stop-check.sh cannot 
 [ -n "$(jq -r '.check // empty' "$cfg" 2>/dev/null)" ] || note "no check in .agent-rules.json: end state stays \"unverified\" (core, end states)"
 
 # --- report --------------------------------------------------------------------------------
-echo "agent-rules v3 installed in $target$([ $git_only -eq 1 ] && echo ' (git hooks only)' || { [ $hooks_only -eq 1 ] && echo ' (hooks only)'; })"
+echo "agent-rules v$version installed in $target$([ $git_only -eq 1 ] && echo ' (git hooks only)' || { [ $hooks_only -eq 1 ] && echo ' (hooks only)'; })"
 echo "No server layer (DESIGN §12.3): everything here can be bypassed locally."
 for w in ${warnings[@]+"${warnings[@]}"}; do echo "Warning: $w"; done
 if [ ${#missing[@]} -gt 0 ]; then
