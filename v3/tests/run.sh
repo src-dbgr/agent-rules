@@ -51,7 +51,7 @@ for s in plan-and-slice testing deliver long-task; do
   head -3 ".claude/skills/$s/SKILL.md" 2>/dev/null | grep -q "^name: $s$" && ok || bad "skill $s missing or without name"
 done
 if command -v jq >/dev/null 2>&1; then
-  jq -e '[.hooks.SessionStart[] | select(.matcher=="startup") | .hooks[] | select(.command|test("session-start"))] | length == 1' .claude/settings.json >/dev/null && ok || bad "SessionStart(startup) not exactly once"
+  jq -e '[.hooks.SessionStart[] | select(.matcher == null) | .hooks[] | select(.command|test("session-start"))] | length == 1' .claude/settings.json >/dev/null && ok || bad "SessionStart (all sources, incl. clear) not exactly once"
   jq -e '[.hooks.Stop[].hooks[] | select(.command|test("stop-check")) | .timeout] | length == 1 and .[0] >= 300' .claude/settings.json >/dev/null && ok || bad "Stop hook missing or without timeout"
 fi
 git init -q -b main "$work/withclaude" && printf '# Project\n' > "$work/withclaude/CLAUDE.md"
@@ -322,6 +322,489 @@ if command -v jq >/dev/null 2>&1; then
   printf '%s' "$out" | grep -q 'older core block' && ok || bad "plugin does not inject the core with an outdated AGENTS.md (header line missing)"
   rm -rf .claude bad.flag; git checkout -q x.txt
   rm -f AGENTS.md
+  cd "$work/repo"
+fi
+
+# ---------------------------------------------------------------- guard-git: merge, gate writes
+cd "$work/repo"
+git checkout -q main
+g block 'git merge agent/x'
+g allow 'git merge --abort'
+git checkout -q agent/x
+g allow 'git merge main'
+g block 'echo "{}" > .agent-rules.json'
+g block 'jq . .agent-rules.json > tmp/x && mv tmp/x .agent-rules.json'
+g block 'sed -i.bak s/a/b/ .agent-rules.json'
+g block 'perl -pi -e s/a/b/ .githooks/pre-push'
+g block 'rm .githooks/pre-commit'
+g block 'cp /tmp/x .claude/hooks/agent-rules-stop-check.sh'
+g block 'chmod -x .claude/agent-rules/ar'
+g block 'printf x | tee .claude/hooks/agent-rules-guard-git.sh'
+g allow 'cat .agent-rules.json'
+g allow 'jq .check .agent-rules.json'
+g allow 'cp .agent-rules.json tmp/cfg.json'
+g allow 'echo note >> NOTES.md'
+
+# ---------------------------------------------------------------- guard-files.sh
+gfiles="$here/hooks/guard-files.sh"
+gf() {  # gf <block|allow> <json tool_input>
+  local want="$1" ti="$2" rc=0
+  printf '{"tool_name":"Edit","cwd":"%s","tool_input":%s}' "$work/repo" "$ti" | bash "$gfiles" >/dev/null 2>&1 || rc=$?
+  if [ "$want" = block ]; then [ $rc -eq 2 ] && ok || bad "guard-files let through: $ti (rc=$rc)"
+  else [ $rc -eq 0 ] && ok || bad "guard-files blocked: $ti (rc=$rc)"; fi
+}
+gf block '{"file_path":".agent-rules.json","old_string":"a","new_string":"b"}'
+gf block "{\"file_path\":\"$work/repo/.githooks/pre-push\",\"content\":\"x\"}"
+gf block '{"file_path":".claude/hooks/agent-rules-stop-check.sh","content":"exit 0"}'
+gf block '{"file_path":".claude/agent-rules/ar","content":"x"}'
+gf block '{"file_path":".claude/settings.json","old_string":"\"hooks\": {","new_string":"\"x\": {"}'
+gf block '{"file_path":".claude/settings.local.json","content":"{\"disableAllHooks\": true}"}'
+gf allow '{"file_path":".claude/settings.json","old_string":"\"allow\": []","new_string":"\"allow\": [\"Bash(npm test)\"]"}'
+gf allow '{"file_path":"src/app.ts","content":"x"}'
+gf allow '{"file_path":"docs/agent-rules.md","content":"x"}'
+gf allow '{"file_path":"sub/new/file.ts","content":"x"}'
+gf block '{"file_path":"sub/../.agent-rules.json","content":"{}"}'
+
+# review findings: settings simulation, case variants, .git
+mkdir -p "$work/repo/.claude"
+printf '{\n  "permissions": {"allow": []},\n  "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/agent-rules-guard-git.sh"}]}]}\n}\n' > "$work/repo/.claude/settings.json.t"
+cp "$work/repo/.claude/settings.json" "$work/settings.keep" 2>/dev/null || true
+cp "$work/repo/.claude/settings.json.t" "$work/repo/.claude/settings.json"
+gf block '{"file_path":".claude/settings.json","content":"{}"}'
+gf block '{"file_path":".claude/settings.json","content":"{\"permissions\":{\"allow\":[]}}"}'
+gf block '{"file_path":".claude/settings.json","old_string":"/.claude/hooks/","new_string":"/.claude/hookz/","replace_all":true}'
+gf block '{"file_path":".claude/settings.json","old_string":"\"matcher\": \"Bash\"","new_string":"\"matcher\": \"Bsh\""}'
+gf block '{"file_path":".claude/settings.json","edits":[{"old_string":"\"Bash\"","new_string":"\"Bsh\""}]}'
+gf allow '{"file_path":".claude/settings.json","old_string":"\"allow\": []","new_string":"\"allow\": [\"Bash(npm test)\"]"}'
+gf block '{"file_path":".claude/settings.local.json","content":"{\"allowManagedHooksOnly\": true}"}'
+gf allow '{"file_path":".claude/settings.local.json","content":"{\"permissions\":{\"allow\":[\"Read\"]}}"}'
+cp "$work/settings.keep" "$work/repo/.claude/settings.json" 2>/dev/null || true; rm -f "$work/repo/.claude/settings.json.t"
+gf block '{"file_path":".Agent-Rules.json","content":"{}"}'
+gf block '{"file_path":".GITHOOKS/pre-push","content":"x"}'
+gf block '{"file_path":".claude/Hooks/agent-rules-guard-git.sh","content":"x"}'
+gf block '{"file_path":".claude/hooks/my-own-hook.sh","content":"x"}'
+gf block '{"file_path":".git/config","content":"x"}'
+gf block '{"file_path":".git/hooks/pre-push","content":"x"}'
+gf block "{\"file_path\":\"$work/repo/.git/agent-rules/branch/agent/x/verify\",\"content\":\"x\"}"
+gf allow '{"file_path":".gitignore","content":"tmp/"}'
+ln -sf .claude/settings.json "$work/repo/link.json"; ln -sf .agent-rules.json "$work/repo/cfglink"
+gf block '{"file_path":"link.json","content":"{}"}'
+gf block '{"file_path":"cfglink","content":"{}"}'
+rm -f "$work/repo/link.json" "$work/repo/cfglink"
+rc=0; printf 'not json' | bash "$gfiles" >/dev/null 2>&1 || rc=$?
+[ $rc -eq 2 ] && ok || bad "guard-files lets unreadable input through (rc=$rc)"
+g block 'bash .claude/agent-rules/ar accept-gates'
+g block 'A=.claude/agent-rules/ar; $A accept-gates'
+g block 'find .githooks -delete'
+g block 'git stash push -- .agent-rules.json'
+g allow 'find . -name "*.ts"'
+# redirect scan: quoted text is no redirection; quoted or split targets still are
+g allow 'git commit -m "a > .claude/hooks/x"'
+g allow "echo 'see > .agent-rules.json'"
+g block 'echo x > ".agent-rules.json"'
+g block "echo x >'.claude/hooks/agent-rules-stop-check.sh'"
+g block 'echo x > .claude/"hooks"/agent-rules-stop-check.sh'
+g block 'echo "a" > .agent-rules.json'
+
+# guard-git: directories, dd, git on gates, abbreviations, accept-gates, case
+g block 'rm -rf .githooks'
+g block 'mv .githooks .githooks.off'
+g block 'rm -rf .claude/hooks'
+g block 'rm -rf .claude'
+g block 'chmod -x .claude/hooks/*'
+g block 'dd if=/dev/null of=.agent-rules.json'
+g block 'git checkout HEAD~1 -- .agent-rules.json'
+g block 'git restore --source=HEAD~1 .githooks/pre-push'
+g block 'git commit -m x --no-verif'
+g block 'git push --no-veri origin agent/x'
+g block 'echo x > .git/config'
+g block 'echo "[core]" >> .git/config'
+g block 'echo x > .AGENT-RULES.JSON'
+g block 'ar accept-gates'
+g block '.claude/agent-rules/ar accept-gates'
+g allow 'ls > tmp/.agent-rules.json.txt'
+g allow 'rm -rf .claude/skills/old'
+g allow 'echo x 2>&1'
+g allow '.claude/agent-rules/ar next'
+g block 'cd .git && echo sig > agent-rules/gates'
+g block 'cd .claude && rm -rf hooks'
+g allow 'grep -rn accept-gates .claude'
+
+# ---------------------------------------------------------------- install.sh 3.1: helper, manifest, migration
+if command -v jq >/dev/null 2>&1; then
+  [ -x .claude/agent-rules/ar ] && ok || bad "install.sh does not place ar"
+  [ -f .claude/agent-rules/manifest ] && grep -q '^version 3\.' .claude/agent-rules/manifest && ok || bad "no install manifest"
+  grep -q '  .claude/hooks/agent-rules-guard-git.sh$' .claude/agent-rules/manifest && ok || bad "manifest does not list guard-git"
+  jq -e '[.hooks.PreToolUse[] | select(.matcher == "Edit|Write|MultiEdit|NotebookEdit") | .hooks[] | select(.command|test("guard-files"))] | length == 1' .claude/settings.json >/dev/null && ok || bad "guard-files not registered exactly once"
+  # 3.0.x settings: SessionStart with matcher "startup" is migrated
+  git init -q -b main "$work/mig" && mkdir -p "$work/mig/.claude"
+  printf '{"hooks":{"SessionStart":[{"matcher":"startup","hooks":[{"type":"command","command":"\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/agent-rules-session-start.sh"}]}]}}' > "$work/mig/.claude/settings.json"
+  bash "$here/install.sh" "$work/mig" >/dev/null 2>&1
+  jq -e '[.hooks.SessionStart[] | select(.hooks[].command|test("session-start"))] | length == 1 and (.[0].matcher == null)' "$work/mig/.claude/settings.json" >/dev/null && ok || bad "SessionStart matcher startup not migrated"
+  # files the manifest lists as ours are updated without --force; foreign ones are not
+  echo '# old' >> "$work/mig/.claude/hooks/agent-rules-lib.sh"
+  bash "$here/install.sh" "$work/mig" >/dev/null 2>&1 && bad "install overwrites a hand-edited hook without --force" || ok
+  cp "$here/hooks/agent-rules-lib.sh" "$work/mig/.claude/hooks/agent-rules-lib.sh"
+  sha_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+  printf 'old\n' > "$work/mig/.claude/hooks/agent-rules-lib.sh"
+  sed -i.bak "s|^[0-9a-f]*  .claude/hooks/agent-rules-lib.sh$|$(sha_of "$work/mig/.claude/hooks/agent-rules-lib.sh")  .claude/hooks/agent-rules-lib.sh|" "$work/mig/.claude/agent-rules/manifest" && rm -f "$work/mig/.claude/agent-rules/manifest.bak"
+  bash "$here/install.sh" "$work/mig" >/dev/null 2>&1; rc=$?
+  { [ $rc -eq 0 ] || [ $rc -eq 3 ]; } && cmp -s "$here/hooks/agent-rules-lib.sh" "$work/mig/.claude/hooks/agent-rules-lib.sh" && ok || bad "install does not update a file the manifest lists as ours (rc=$rc)"
+  # drift report at session start
+  ( cd "$work/mig" && git -c core.hooksPath=/dev/null commit -q --allow-empty -m init )
+  echo '# edited' >> "$work/mig/.claude/hooks/agent-rules-guard-git.sh"
+  out="$(cd "$work/mig" && printf '{"session_id":"d1","source":"startup"}' | CLAUDE_PROJECT_DIR="$work/mig" bash .claude/hooks/agent-rules-session-start.sh)"
+  printf '%s' "$out" | grep -q 'differ from the install manifest.*agent-rules-guard-git.sh' && ok || bad "session-start does not report a hand-edited hook: $out"
+  out="$(cd "$work/mig" && printf '{"session_id":"d2","source":"startup"}' | AGENT_RULES_HOME="$work/fakehome" CLAUDE_PROJECT_DIR="$work/mig" bash -c 'mkdir -p "$AGENT_RULES_HOME/v3/.claude-plugin"; echo "{\"version\": \"9.9.9\"}" > "$AGENT_RULES_HOME/v3/.claude-plugin/plugin.json"; bash .claude/hooks/agent-rules-session-start.sh')"
+  printf '%s' "$out" | grep -q 'is v9.9.9' && ok || bad "session-start does not report an older install: $out"
+fi
+
+# install review findings: manifest kept across --hooks-only, input validation
+if command -v jq >/dev/null 2>&1; then
+  git init -q -b main "$work/mf" && bash "$here/install.sh" "$work/mf" >/dev/null 2>&1
+  n1="$(grep -c '  ' "$work/mf/.claude/agent-rules/manifest")"
+  bash "$here/install.sh" "$work/mf" --hooks-only >/dev/null 2>&1
+  n2="$(grep -c '  ' "$work/mf/.claude/agent-rules/manifest")"
+  [ "$n1" = "$n2" ] && ok || bad "--hooks-only shrinks the manifest ($n1 → $n2)"
+  bash "$here/install.sh" "$work/mf" --check >/dev/null 2>&1; [ $? -eq 64 ] && ok || bad "install --check without a command is not a usage error"
+  git init -q -b main "$work/inj" && printf '{ "rules_version": "3.1.0", "check_timeout_s": "UID[$(touch %s/pwned)]" }\n' "$work" > "$work/inj/.agent-rules.json"
+  bash "$here/install.sh" "$work/inj" >/dev/null 2>&1
+  [ ! -f "$work/pwned" ] && ok || bad "check_timeout_s is evaluated by the shell"
+fi
+
+# ---------------------------------------------------------------- ar
+if command -v jq >/dev/null 2>&1; then
+  AR="$here/bin/ar"
+  git init -q -b main "$work/ar" && cd "$work/ar"
+  git config core.hooksPath /dev/null
+  printf '{ "rules_version": "3.1.0", "check": "test ! -f bad.flag || { echo \\"error: bad flag\\"; exit 1; }", "check_timeout_s": 30,
+    "invariants": [ { "name": "ui-inv", "cmd": "test ! -f ui.flag", "when": ["ui"] }, { "name": "always", "cmd": "true" } ] }\n' > .agent-rules.json
+  printf 'tmp/\nbad.flag\nui.flag\n' > .gitignore
+  echo a > a.txt && mkdir -p tests && echo t > tests/a.test.js && git add -A && git commit -q -m init
+  arx() { "$AR" "$@" >"$work/ar.out" 2>&1; echo $?; }
+  # accept-gates as the user: in a pseudo-terminal, answering the code it shows
+  accept_tty() {
+    python3 -I - "$AR" <<'PY'
+import os, pty, re, sys, time
+pid, fd = pty.fork()
+if pid == 0:
+    os.execv(sys.argv[1], [sys.argv[1], "accept-gates"])
+buf = b""; end = time.time() + 20
+while time.time() < end:
+    try: chunk = os.read(fd, 1024)
+    except OSError: break
+    if not chunk: break
+    buf += chunk
+    m = re.search(rb"Type (\d{4}) to confirm", buf)
+    if m: os.write(fd, m.group(1) + b"\n"); break
+try:
+    while True:
+        chunk = os.read(fd, 1024)
+        if not chunk: break
+        buf += chunk
+except OSError: pass
+_, st = os.waitpid(pid, 0)
+sys.exit(os.WEXITSTATUS(st))
+PY
+  }
+  expect() { [ "$1" = "$2" ] && ok || bad "ar [line ${BASH_LINENO[0]}] $3: expected $1, got $2 — $(tail -3 "$work/ar.out" | tr '\n' ' ')"; }
+  expect 10 "$(arx next)" "next without a branch note"
+  expect 10 "$(arx start)" "start on a protected branch"
+  grep -q 'is protected' "$work/ar.out" && ok || bad "ar start does not name the protected branch"
+  git switch -q -c agent/one
+  expect 0 "$(arx start --class normal --ui)" "start"
+  note="$(git rev-parse --git-common-dir)/agent-rules/branch/agent/one"
+  [ -f "$note/start-commit" ] && [ "$(cat "$note/baseline/check.rc")" = 0 ] && [ -f "$note/baseline/inv-ui-inv.rc" ] && [ -f "$note/baseline/inv-always.rc" ] && ok || bad "ar start: branch note or baseline incomplete"
+  expect 10 "$(arx next)" "next with no change yet"
+  echo b >> a.txt
+  expect 10 "$(arx next)" "next with uncommitted changes"
+  grep -q 'uncommitted' "$work/ar.out" && ok || bad "ar next does not name uncommitted changes"
+  expect 0 "$(arx check --slice true)" "slice passes"
+  git commit -q -am b
+  expect 10 "$(arx next)" "next without verify"
+  grep -q 'ar verify' "$work/ar.out" && ok || bad "ar next does not ask for ar verify"
+  touch ui.flag
+  expect 1 "$(arx verify)" "verify with a failing ui invariant"
+  expect 0 "$(arx next)" "next after a failed verify finishes not done"
+  grep -q 'End state: not done' "$work/ar.out" && ok || bad "a failed verify does not give not done"
+  rm ui.flag
+  expect 0 "$(arx verify)" "verify green"
+  expect 0 "$(arx next)" "next after a green verify"
+  grep -q 'End state: done' "$work/ar.out" && ok || bad "ar next does not finish with done"
+  echo c >> a.txt && git commit -q -am c
+  expect 10 "$(arx next)" "a new commit invalidates the verify result"
+  # four failed verifies in a row → not done
+  touch bad.flag
+  for k in 1 2 3 4; do arx verify >/dev/null; done
+  expect 0 "$(arx next)" "four failed verifies finish"
+  grep -q 'three fix attempts are used up' "$work/ar.out" && ok || bad "ar next does not say the attempts are used up"
+  rm bad.flag
+  # baseline errors: check red before and after with the same error → passes-baseline
+  git switch -q -c agent/two main
+  touch bad.flag
+  expect 0 "$(arx start)" "start with a red baseline"
+  echo d >> a.txt
+  expect 0 "$(arx check)" "check red with only baseline errors"
+  grep -q 'passes-baseline' "$work/ar.out" && ok || bad "ar check does not report passes-baseline"
+  printf '{ "rules_version": "3.1.0", "check": "test ! -f bad.flag || { echo \\"error: bad flag\\"; echo \\"error: new one\\"; exit 1; }" }\n' > .agent-rules.json
+  expect 1 "$(arx check)" "check red with a new error"
+  grep -q 'error: new one' "$work/ar.out" && ok || bad "ar check does not show the new error line"
+  git checkout -q .agent-rules.json; git checkout -q a.txt; rm bad.flag
+  # risky: plan, approval, review; deleted tests are reported
+  git switch -q -c agent/three main
+  expect 0 "$(arx start --class risky)" "start risky"
+  expect 10 "$(arx next)" "risky without PLAN.md"
+  printf '# Plan: x\n' > PLAN.md
+  expect 10 "$(arx next)" "risky with uncommitted PLAN.md"
+  git add PLAN.md && git commit -q -m plan
+  expect 20 "$(arx next)" "risky without approval"
+  grep -q 'waiting for plan approval' "$work/ar.out" && ok || bad "ar next does not say waiting for plan approval"
+  printf 'Approved: 2026-12-14\n# Plan: x\n' > PLAN.md && git commit -q -am approve
+  git rm -q tests/a.test.js && echo e >> a.txt && git commit -q -am e
+  arx verify >/dev/null
+  expect 10 "$(arx next)" "risky requires a review"
+  grep -q 'review required' "$work/ar.out" && ok || bad "ar next does not ask for the review"
+  expect 0 "$(arx review-prep)" "review-prep"
+  [ -s tmp/review/diff.patch ] && [ -f tmp/review/check.txt ] && [ -f tmp/review/PLAN.md ] && ok || bad "review-prep inputs incomplete"
+  arx review-done >/dev/null
+  expect 0 "$(arx next)" "risky after review"
+  grep -q 'test files deleted' "$work/ar.out" && ok || bad "ar next does not warn about deleted tests"
+  expect 0 "$(arx report)" "report"
+  grep -q 'Review: carried out' "$work/ar.out" && grep -q 'check' "$work/ar.out" && ok || bad "ar report incomplete"
+  # > 200 changed lines → review; lockfiles do not count
+  git switch -q -c agent/four main
+  arx start >/dev/null
+  seq 1 300 > package-lock.json && git add package-lock.json && git commit -q -m lock
+  arx verify >/dev/null
+  expect 0 "$(arx next)" "lockfile lines do not trigger a review"
+  seq 1 250 > big.txt && git add big.txt && git commit -q -m big
+  arx verify >/dev/null
+  expect 10 "$(arx next)" "more than 200 lines trigger a review"
+  # no check → unverified; deliver push
+  git switch -q -c agent/five main
+  printf '{ "rules_version": "3.1.0", "deliver": { "push": true } }\n' > .agent-rules.json
+  arx start >/dev/null; accept_tty >/dev/null 2>&1; echo f >> a.txt; git commit -q -am f
+  arx verify >/dev/null
+  expect 10 "$(arx next)" "deliver.push without upstream"
+  grep -q 'git push -u origin agent/five' "$work/ar.out" && ok || bad "ar next does not ask for the push"
+  git init -q --bare "$work/ar-remote.git" && git remote add origin "$work/ar-remote.git" && git push -q -u origin agent/five 2>/dev/null
+  expect 0 "$(arx next)" "after the push"
+  grep -q 'End state: unverified' "$work/ar.out" && ok || bad "no check does not give unverified"
+  git checkout -q .agent-rules.json 2>/dev/null || true
+  expect 1 "$(cd "$work" && arx next)" "outside a git repository"
+
+  # --- review findings (Fable 5.2, 2026-12-14) ---
+  # C3: an existing note is not silently replaced
+  git switch -q agent/one
+  expect 10 "$(arx start)" "start again on a branch with a note"
+  grep -q 'ar start --resume' "$work/ar.out" && ok || bad "ar start does not point to --resume"
+  expect 0 "$(arx start --resume --class risky)" "start --resume keeps the note"
+  [ "$(cat "$note/class")" = risky ] && [ -f "$note/verify" ] && ok || bad "start --resume lost the note's state"
+  echo normal > "$note/class"
+  # C1, I9, invariant names: stdin, backslashes, slashes in names
+  git switch -q -c agent/c1 main
+  printf '{ "rules_version": "3.1.0", "check": "true", "invariants": [ { "name": "reads/stdin", "cmd": "cat >/dev/null; true" }, { "name": "two", "cmd": "grep -q \\"a\\\\.b\\" dot.txt" } ] }\n' > .agent-rules.json
+  printf 'a.b\n' > dot.txt; git add -A; git commit -q -m c1
+  expect 0 "$(arx start)" "start with a stdin-reading invariant"
+  [ "$(cat "$(git rev-parse --git-common-dir)/agent-rules/branch/agent/c1/baseline/inv-two.rc")" = 0 ] && ok || bad "invariant with a backslash or after a stdin reader did not run correctly"
+  printf 'axb\n' > dot.txt; git commit -q -am break
+  expect 1 "$(arx verify)" "the invariant after a stdin reader still runs"
+  grep -q '^two ' "$work/ar.out" && ok || bad "invariant two missing from verify"
+  # C2: a new failure without error words is not a baseline error
+  git switch -q -c agent/c2 main
+  printf '{ "rules_version": "3.1.0", "check": "for f in *.js; do echo \\"[warn] $f\\"; done; exit 1" }\n' > .agent-rules.json
+  touch old.js; git add -A; git commit -q -m c2
+  arx start >/dev/null
+  touch new.js; git add new.js; git commit -q -m new
+  expect 1 "$(arx check)" "keyword-free new failure"
+  grep -q '\[warn\] new.js' "$work/ar.out" && ok || bad "the new line is not shown"
+  # I4: the user's own uncommitted file does not block or get committed
+  git switch -q -c agent/i4 main
+  echo mine > users-scratch.txt
+  arx start >/dev/null
+  echo k >> a.txt; git commit -q -am k; arx verify >/dev/null
+  expect 0 "$(arx next)" "a pre-existing untracked file does not block"
+  grep -q 'left alone: users-scratch.txt' "$work/ar.out" && ok || bad "the pre-existing file is not named"
+  echo changed >> users-scratch.txt
+  expect 10 "$(arx next)" "a pre-existing file changed by the agent counts again"
+  rm users-scratch.txt
+  # I8: a review is outdated after more than 50 further lines
+  git switch -q -c agent/i8 main
+  arx start --class risky >/dev/null
+  printf 'Approved: 2026-12-14\n' > PLAN.md; git add PLAN.md; git commit -q -m plan
+  echo x >> a.txt; git commit -q -am x; arx verify >/dev/null; arx review-done >/dev/null
+  expect 0 "$(arx next)" "fresh review"
+  seq 1 80 > more.txt; git add more.txt; git commit -q -m more; arx verify >/dev/null
+  expect 10 "$(arx next)" "review outdated after 80 more lines"
+  grep -q 'outdated' "$work/ar.out" && ok || bad "outdated review not named"
+  # gates: a changed .agent-rules.json stops the run; only accept-gates (the user) clears it
+  git switch -q -c agent/gates main
+  arx start >/dev/null; echo y >> a.txt; git commit -q -am y; arx verify >/dev/null
+  printf '{ "rules_version": "3.1.0" }\n' > .agent-rules.json
+  expect 20 "$(arx next)" "changed gates"
+  grep -q 'accept-gates' "$work/ar.out" && ok || bad "changed gates without the accept-gates hint"
+  accept_tty >/dev/null 2>&1 && ok || bad "accept-gates in a terminal failed"
+  expect 1 "$(arx accept-gates </dev/null)" "accept-gates without a terminal is refused"
+  expect 10 "$(arx next)" "after accept-gates the work goes on"
+  git checkout -q .agent-rules.json
+  # unborn branch, timeouts kill the whole process group
+  git init -q -b main "$work/unborn"
+  expect 1 "$(cd "$work/unborn" && git switch -q -c agent/u 2>/dev/null; arx start)" "start on a branch without a commit"
+  ( . "$here/hooks/agent-rules-lib.sh"; cd "$work/ar"; ar_run_timed 1 "$work/to.out" '(sleep 2; touch "'"$work"'/late.flag") & sleep 10' >/dev/null )
+  sleep 3; [ ! -f "$work/late.flag" ] && ok || bad "a timed-out check left a child process running"
+  git switch -q main 2>/dev/null; git checkout -q -- . 2>/dev/null
+
+  # --- re-review findings (Fable 5.2) ---
+  # N1: an invariant without a name or with a bad `when` must not silently vanish
+  git switch -q -c agent/n1 main
+  printf '{ "rules_version": "3.1.0", "check": "true", "invariants": [ { "cmd": "echo boom; exit 1" }, { "name": "x", "cmd": "exit 1" } ] }\n' > .agent-rules.json
+  git commit -q -am n1
+  expect 0 "$(arx start)" "start with an unnamed invariant"
+  echo z >> a.txt; git commit -q -am z
+  expect 1 "$(arx verify)" "an unnamed invariant still runs"
+  grep -q 'invariant-0' "$work/ar.out" && ok || bad "unnamed invariant not shown by its default name"
+  printf '{ "rules_version": "3.1.0", "check": "true", "invariants": [ { "name": "w", "cmd": "true", "when": "ui" } ] }\n' > .agent-rules.json
+  git commit -q -am n1b; accept_tty >/dev/null 2>&1
+  expect 20 "$(arx next)" "a malformed invariant stops ar next"
+  expect 1 "$(arx verify)" "a malformed invariant makes verify fail loudly"
+  # N5: more copies of a baseline line are new
+  git switch -q -c agent/n5 main
+  printf '{ "rules_version": "3.1.0", "check": "for f in t*.t; do echo \\"not ok\\"; done; exit 1" }\n' > .agent-rules.json
+  touch t1.t; git add -A; git commit -q -m n5
+  arx start >/dev/null
+  touch t2.t t3.t; git add -A; git commit -q -m more
+  expect 1 "$(arx check)" "three not ok where the baseline had one"
+  # N4: --resume does not lower the class
+  git switch -q -c agent/n4 main
+  arx start --class risky >/dev/null
+  arx start --resume --class small >/dev/null
+  [ "$(cat "$(git rev-parse --git-common-dir)/agent-rules/branch/agent/n4/class")" = risky ] && ok || bad "--resume lowered the class"
+  # N2, N3: changed hook contents are a gate change; --new keeps the old gate signature
+  git switch -q -c agent/n2 main
+  mkdir -p .claude/hooks && echo 'exit 0' > .claude/hooks/agent-rules-stop-check.sh && git add -A && git commit -q -m hooks
+  arx start >/dev/null; echo w >> a.txt; git commit -q -am w; arx verify >/dev/null
+  echo 'exit 0 # gutted' > .claude/hooks/agent-rules-stop-check.sh; git commit -q -am gut
+  expect 20 "$(arx next)" "a changed hook file is a gate change"
+  expect 0 "$(arx start --new)" "start --new"
+  expect 20 "$(arx next)" "start --new does not clear a gate change"
+  # adopt: own changes made before ar start
+  git switch -q -c agent/adopt main
+  echo mine >> a.txt
+  expect 0 "$(arx start --adopt)" "start --adopt"; accept_tty >/dev/null 2>&1
+  expect 10 "$(arx next)" "adopted changes count as the agent's"
+  grep -q 'uncommitted' "$work/ar.out" && ok || bad "adopted changes are not reported as uncommitted"
+  git checkout -q a.txt
+  # committed foreign files are reported
+  git switch -q -c agent/cf main
+  echo theirs > theirs.txt; arx start >/dev/null
+  echo v >> a.txt; git add -A; git commit -q -m all; arx verify >/dev/null
+  arx next >/dev/null
+  grep -q "the user's) were committed: theirs.txt" "$work/ar.out" && ok || bad "committing the user's file is not reported"
+  # N6: many pre-existing untracked files stay fast
+  git switch -q -c agent/n6 main
+  mkdir -p many && for k in $(seq 1 1500); do echo $k > many/f$k; done
+  arx start >/dev/null
+  t0=$(date +%s); arx next >/dev/null; t1=$(date +%s)
+  [ $((t1 - t0)) -le 5 ] && ok || bad "ar next with 1500 untracked files took $((t1 - t0)) s"
+  rm -rf many
+  git switch -q main 2>/dev/null; git checkout -q -- . 2>/dev/null
+
+  # file names reach no shell; one unhashable path does not hide changes to others
+  git switch -q -c agent/inj main
+  nm='d/x";touch PWNED;echo ".txt'; mkdir -p d && echo x > "$nm" && git add -A && git commit -q -m inj && rm -f "$nm"
+  ln -s .claude a-dirlink; ln -s nowhere b-dangling; echo user1 > zuser.txt
+  arx start >/dev/null
+  [ ! -e PWNED ] && [ ! -e d/PWNED ] && ok || bad "a file name was run as a shell command"
+  echo agentedit >> zuser.txt
+  expect 10 "$(arx next)" "an edit of a pre-existing file next to a symlink"
+  grep -q 'zuser.txt' "$work/ar.out" && ok || bad "the edited pre-existing file is not named"
+  rm -f a-dirlink b-dangling zuser.txt PWNED; git checkout -q -- . 2>/dev/null
+  git switch -q main 2>/dev/null
+
+  # malformed invariants fail loudly, never pass with an empty command
+  git switch -q -c agent/inv main
+  for c in '{"check":"true","invariants":[{"name":"","cmd":"exit 1"}]}' '{"check":"true","invariants":{"foo":{"cmd":"exit 1"}}}' \
+           '{"check":"true","invariants":[{"cmd":"exit 1","when":["UI"]}]}' '{"check":"true","invariants":[{"name":"a b","cmd":"x"},{"name":"a_b","cmd":"y"}]}'; do
+    printf '%s\n' "$c" > .agent-rules.json
+    expect 1 "$(arx start)" "malformed invariants refused: $c"
+  done
+  git checkout -q -- . 2>/dev/null; git switch -q main 2>/dev/null
+
+  # class and gates survive a renamed branch and --new; file modes are part of the gates
+  git switch -q -c agent/cls main
+  arx start --class risky >/dev/null
+  git branch -m agent/cls agent/cls2
+  arx start --resume --class small >/dev/null
+  grep -q 'Class stays risky' "$work/ar.out" && ok || bad "renaming the branch lowered the class"
+  expect 0 "$(arx start --new --class small)" "start --new"
+  grep -q 'Class stays risky' "$work/ar.out" && ok || bad "start --new lowered the class"
+  git switch -q main 2>/dev/null
+  git switch -q -c agent/mode main
+  mkdir -p .claude/hooks && printf 'exit 0\n' > .claude/hooks/mode-test.sh && chmod +x .claude/hooks/mode-test.sh
+  git add -A && git commit -q -m modehook
+  arx start >/dev/null; accept_tty >/dev/null 2>&1; echo m >> a.txt; git commit -q -am m; arx verify >/dev/null
+  expect 0 "$(arx next)" "accepted gates, committed and verified"
+  chmod -x .claude/hooks/mode-test.sh; arx verify >/dev/null
+  expect 20 "$(arx next)" "a hook that lost its executable bit is a gate change"
+  git checkout -q -- . 2>/dev/null; git switch -q main 2>/dev/null
+
+  # stop-check 3.1: green cache, baseline, claim check
+  git switch -q -c agent/six main
+  printf '{ "rules_version": "3.1.0", "check": "echo run >> tmp/count; test ! -f bad.flag || { echo \\"error: bad flag\\"; exit 1; }" }\n' > .agent-rules.json
+  mkdir -p tmp; : > tmp/count
+  H="$here/hooks"
+  printf '{"session_id":"c1","source":"startup"}' | bash "$H/session-start.sh"
+  echo g >> a.txt
+  sc() { printf '%s' "$1" | bash "$H/stop-check.sh" 2>"$work/stop.err"; echo $?; }
+  expect 0 "$(sc '{"session_id":"c1"}')" "stop-check green"
+  expect 0 "$(sc '{"session_id":"c1"}')" "stop-check green again"
+  [ "$(wc -l < tmp/count | tr -d ' ')" = 1 ] && ok || bad "stop-check re-ran check on an unchanged green tree ($(wc -l < tmp/count) runs)"
+  echo h >> a.txt
+  sc '{"session_id":"c1"}' >/dev/null
+  [ "$(wc -l < tmp/count | tr -d ' ')" = 2 ] && ok || bad "stop-check did not re-run check after a change"
+  # claim check: "done" while ar next has a step left (no branch note → no claim check)
+  expect 0 "$(sc '{"session_id":"c1","last_assistant_message":"End state: done"}')" "claim without a branch note"
+  arx start >/dev/null
+  expect 2 "$(sc '{"session_id":"c1","last_assistant_message":"Fixed it.\n\nEnd state: *done*"}')" "claim done with uncommitted changes"
+  grep -q 'ar next says' "$work/stop.err" && ok || bad "claim check does not show ar next"
+  for m in '**End state:** done' 'End state: Done' 'End state: `done`' 'End state: done, with open items'; do
+    expect 2 "$(sc "$(jq -n --arg m "$m" '{session_id:"c1", last_assistant_message:$m}')")" "claim spelled: $m"
+  done
+  expect 0 "$(sc "$(jq -n '{session_id:"c1", last_assistant_message:"End state: not done (the hook quoted \"End state: done\")"}')")" "quoted done inside not done"
+  expect 0 "$(sc '{"session_id":"c1","stop_hook_active":true,"last_assistant_message":"End state: done"}')" "claim check only once"
+  expect 0 "$(sc '{"session_id":"c1","last_assistant_message":"End state: not done"}')" "claim not done is not checked"
+  git commit -q -am gh; accept_tty >/dev/null 2>&1; "$AR" verify >/dev/null 2>&1
+  expect 0 "$(sc '{"session_id":"c1","last_assistant_message":"End state: done"}')" "claim done that ar next confirms"
+  # claim from the transcript
+  echo i >> a.txt
+  printf '%s\n' '{"type":"user","message":{"content":"x"}}' '{"type":"assistant","message":{"content":[{"type":"text","text":"All good.\nEnd state: done"}]}}' > "$work/transcript.jsonl"
+  tj="$(jq -n --arg t "$work/transcript.jsonl" '{session_id:"c1", transcript_path:$t}')"
+  expect 2 "$(sc "$tj")" "claim read from the transcript"
+  git checkout -q a.txt
+  # invalid config: a claimed done is still held
+  git switch -q -c agent/badcfg main
+  arx start >/dev/null
+  printf '{"session_id":"c4","source":"startup"}' | bash "$H/session-start.sh"
+  echo bad >> a.txt; printf '{ broken' > .agent-rules.json
+  expect 2 "$(sc '{"session_id":"c4","last_assistant_message":"End state: done"}')" "claim done with an invalid config"
+  git checkout -q a.txt .agent-rules.json
+  # I7: claim check also without a check command
+  git switch -q -c agent/nocheck main
+  printf '{ "rules_version": "3.1.0" }\n' > .agent-rules.json; git commit -q -am nocheck
+  arx start >/dev/null
+  printf '{"session_id":"c3","source":"startup"}' | bash "$H/session-start.sh"
+  echo n >> a.txt; git commit -q -am n
+  expect 2 "$(sc '{"session_id":"c3","last_assistant_message":"End state: done"}')" "claim done without a check"
+  expect 0 "$(sc '{"session_id":"c3","last_assistant_message":"End state: unverified"}')" "claim unverified without a check"
+  # baseline: red check with only baseline errors lets the stop through
+  git switch -q -c agent/seven main
+  printf '{ "rules_version": "3.1.0", "check": "test ! -f bad.flag || { echo \\"error: bad flag\\"; exit 1; }" }\n' > .agent-rules.json
+  git add .agent-rules.json && git commit -q -m cfg7
+  touch bad.flag; arx start >/dev/null
+  printf '{"session_id":"c2","source":"startup"}' | bash "$H/session-start.sh"
+  echo j >> a.txt
+  expect 0 "$(sc '{"session_id":"c2"}')" "stop-check red with only baseline errors"
+  rm -f bad.flag; git checkout -q a.txt 2>/dev/null || true
   cd "$work/repo"
 fi
 

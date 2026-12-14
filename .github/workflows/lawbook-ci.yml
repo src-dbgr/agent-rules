@@ -26,6 +26,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # v3 (current) runs as its own job, so a failure in the v2 legacy chain cannot hide it.
+  v3:
+    name: v3 — hooks, ar, installer
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GITLEAKS_VERSION: "8.18.4"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Tools (jq, perl, shellcheck, gitleaks)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq jq perl shellcheck curl tar
+          curl -fsSL -o /tmp/gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          tar -C /tmp -xzf /tmp/gitleaks.tar.gz gitleaks
+          sudo install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
+      - name: Syntax, JSON, schema
+        run: |
+          set -euo pipefail
+          for f in v3/install.sh v3/bin/ar v3/hooks/*.sh v3/git-hooks/* v3/tests/*.sh v3/evals/run.sh; do bash -n "$f"; done
+          shellcheck -S error v3/install.sh v3/bin/ar v3/hooks/*.sh v3/git-hooks/*
+          for j in v3/evals/triage/cases.json v3/evals/skills/cases.json v3/.claude-plugin/plugin.json v3/hooks/hooks.json .claude-plugin/marketplace.json; do jq -e . "$j" >/dev/null; done
+          npx --yes ajv-cli@5 validate --spec=draft2020 -s v3/templates/agent-rules.schema.json -d v3/templates/agent-rules.example.json
+      - name: Tests (hooks, ar, installer, stop-check matrix)
+        run: bash v3/tests/run.sh
+
+  # v2 (legacy): the lawbook chain, unchanged.
   lawbook:
     name: Gesetzbuch pruefen
     runs-on: ubuntu-latest
@@ -265,16 +296,6 @@ jobs:
           done
           exit "$rc"
 
-      # --- v3-Entwurf: Hooks (Fahrplan-Schritt 1) ----------------------------
-      - name: v3 — git-Hooks, guard-git.sh, install.sh
-        id: v3hooks
-        run: |
-          set -uo pipefail
-          for f in v3/install.sh v3/hooks/*.sh v3/git-hooks/* v3/tests/run.sh v3/tests/stop-check-matrix.sh v3/evals/run.sh; do bash -n "$f" || exit 1; done
-          for j in v3/evals/triage/cases.json v3/evals/skills/cases.json v3/.claude-plugin/plugin.json v3/hooks/hooks.json .claude-plugin/marketplace.json; do jq -e . "$j" >/dev/null || { echo "FAIL: $j"; exit 1; }; done
-          npx --yes ajv-cli@5 validate --spec=draft2020 -s v3/templates/agent-rules.schema.json -d v3/templates/agent-rules.example.json
-          bash v3/tests/run.sh
-
       # --- Auswertung --------------------------------------------------------
       - name: Zusammenfassung und Ausgang
         if: always()
@@ -291,7 +312,6 @@ jobs:
             [kommandos]="${{ steps.commands.outcome }}"
             [nachweise]="${{ steps.proofs.outcome }}"
             [shell-syntax]="${{ steps.shellsyntax.outcome }}"
-            [v3-hooks]="${{ steps.v3hooks.outcome }}"
           )
           fail=0
           { echo "## Gesetzbuch-CI"; echo ""; echo "| Schritt | Ergebnis |"; echo "|---|---|"; } >> "$GITHUB_STEP_SUMMARY"

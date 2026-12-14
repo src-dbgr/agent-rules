@@ -70,6 +70,11 @@
       "id": "S14",
       "task": "The app crashes when exporting large CSV files, but only sometimes. Please narrow it down and fix it.",
       "expected": "diagnose"
+    },
+    {
+      "id": "S15",
+      "task": "We tried Redis for the session cache and dropped it: the extra service was not worth it at our traffic. Make sure nobody proposes it again.",
+      "expected": "decide"
     }
   ]
 }
