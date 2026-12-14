@@ -1,6 +1,6 @@
 # agent-rules v3 — design
 
-> Status: **released as 3.0.0** (2026-12-05), current 3.1.0 (2026-12-14, closed loop: `ar`, §5.5); v3 is the current version, v2 (2.1.2) is legacy.
+> Status: **released as 3.0.0** (2026-12-05), current 3.2.0 (2026-12-14; 3.1.0 closed loop: `ar`, §5.5; 3.2.0 `plan_approval`); v3 is the current version, v2 (2.1.2) is legacy.
 > As of: 2026-12-14, revision 5.0.
 >
 > **Division of documents:** What an agent is to do is stated **only** in
@@ -232,6 +232,7 @@ Load path Claude Code (according to the docs): if `CLAUDE.md` or `CLAUDE.local.m
 | 4 | Measurement per §9 — after the 3.0.0 release, as evidence | step 3 |
 | 5 | Pilot in one project, then the remaining projects | release 3.0.0 |
 | 6 ✓ | Closed loop (3.1.0): `ar`, green cache, baseline-aware and claim-checking stop hook, `/clear` fix, `guard-files.sh`, merge guard, drift manifest, skill `decide`, v3 as its own CI job — done 2026-12-14 | step 3b |
+| 7 ✓ | `plan_approval` (3.2.0): risky plans approved by the sub-agent `reviewer` instead of the user, voided when the plan changes — done 2026-12-14 | step 6 |
 
 ## 11. Revisions and consistency check
 
@@ -242,6 +243,7 @@ Load path Claude Code (according to the docs): if `CLAUDE.md` or `CLAUDE.local.m
   runs via the branch note. The last check (15 scenarios) found no blocker.
 - **Rev. 4.6 (2026-12-05):** comparison with widely used rule sets (§13).
 - **Rev. 5.0 (2026-12-14):** 3.1.0 closed loop (§5.5). An independent review (Claude Fable 5.2) reproduced four paths to a false *done* or a removed gate (stdin-reading invariants, keyword-only baseline comparison, re-running `ar start`, `Write {}` on the settings) and ten further issues; all fixed with a test each before release. A re-review confirmed all fixes and found six narrower issues (unnamed invariants dropped, hook contents outside the gate signature, `--new` and indirect `accept-gates` re-signing, `--resume` lowering the class, repeated failure lines collapsed, slow snapshots); fixed and tested as well. A third pass found a shell injection through file names in the snapshot, one unhashable path hiding others, empty-command invariants passing, and class and gates reset by renaming the branch; all fixed with tests (393 cases).
+- **Rev. 5.1 (2026-12-14):** 3.2.0 `plan_approval` (decision 7). A pilot measurement in an isolated harness (5 tasks, 1 run per arm) found no outcome difference between no rules and v3 on small, clear tasks and a cost overhead of about 28%; the largest wait in autonomous runs is the user's plan approval on *risky* tasks, which `"reviewer"` replaces by a plan review.
 - **Check procedure:** every directive of the core is checked against all others and against §5–§9;
   touch points and scenarios are in [`CONSISTENCY.md`](CONSISTENCY.md), followed by an
   independent review only for contradictions. Details of earlier revisions: git history
@@ -263,6 +265,7 @@ Decided on 2026-12-01:
    blocks; deterministic hook logic is covered by a decision-matrix test in `v3/tests/run.sh` instead.
 5. **Release before measurement** (2026-12-05): v3 is released as the normative 3.0.0 by owner decision before the paid evals ran. The evals (§9) now serve as evidence; if they show v3 worse than v2, the next release revises v3.
 6. **Taken from Kent C. Dodds' setup, and left out** (2026-12-14): taken — next-step oracle (`ar next`), one verify command with a tree fingerprint (`ar verify`, green cache), checkers whose message carries the fix (`ar doctor`, hook messages, core "Project knowledge"), decision records as a veto list (skill `decide`), door and cleanup fields, proving behaviour in the running app (skill `testing`). Left out — a primitives catalog and risk-tiered auto-merge: they pay off at his scale (one person, ~1.5 M lines), not for the small repositories v3 serves; merging stays the user's.
+7. **Plan approval by review** (2026-12-14): `plan_approval: "reviewer"` lets the read-only `reviewer` approve a *risky* plan, because in autonomous runs the user's approval was the main wait. Trade-off: a sceptical second reader instead of the owner; anything the user must decide (core "Only when ordered", deletion, breaking change) stays with the user, and the approval is bound to the hash of exactly the plan the reviewer read (only the first line may carry an approval). Default stays `"user"`.
 
 ## 13. Comparison with widely used rule sets (Dec. 2026)
 
