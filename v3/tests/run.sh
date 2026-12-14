@@ -575,27 +575,53 @@ PY
   git switch -q -c agent/three-r main
   jq '.plan_approval = "reviewer"' .agent-rules.json > tmp/cfg.json && cat tmp/cfg.json > .agent-rules.json && git commit -q -am "reviewer approval"
   arx start --class risky >/dev/null; accept_tty >/dev/null 2>&1
-  printf '# Plan: r\n' > PLAN.md && git add PLAN.md && git commit -q -m plan
+  printf '# Plan: r\nslice 1\n' > PLAN.md && git add PLAN.md && git commit -q -m plan
   expect 10 "$(arx next)" "reviewer mode: plan needs a plan review, not the user"
   grep -q 'review-prep --plan' "$work/ar.out" && ok || bad "ar next does not lead to the plan review"
+  expect 1 "$(arx review-done --plan approve)" "review-done --plan without review-prep"
+  expect 1 "$(arx review-done --plan)" "review-done --plan without a verdict"
+  expect 1 "$(arx review-done --Plan approve)" "review-done with a mistyped flag"
   expect 0 "$(arx review-prep --plan)" "review-prep --plan"
   [ "$(cat tmp/review/MODE)" = plan ] && [ -f tmp/review/PLAN.md ] && [ ! -f tmp/review/diff.patch ] && ok || bad "review-prep --plan inputs wrong"
-  expect 0 "$(arx review-done --plan)" "review-done --plan"
+  # the plan changes after the reviewer read it: no approval on the old review
+  printf '# Plan: r\nslice 1\nslice 2: migrate and delete\n' > PLAN.md && git commit -q -am swap
+  expect 1 "$(arx review-done --plan approve)" "review-done --plan after the plan changed since review-prep"
+  expect 0 "$(arx review-prep --plan)" "review-prep --plan again"
+  expect 0 "$(arx review-done --plan approve)" "review-done --plan approve"
   expect 10 "$(arx next)" "reviewed plan: add the approval line"
   grep -q '(reviewer)' "$work/ar.out" && ok || bad "ar next does not name the reviewer approval line"
-  printf 'Approved: 2026-12-14 (reviewer)\n# Plan: r\n' > PLAN.md && git commit -q -am approve
+  printf 'Approved: 2026-12-14 (reviewer)\n# Plan: r\nslice 1\nslice 2: migrate and delete\n' > PLAN.md && git commit -q -am approve
   arx next >/dev/null
   grep -qi 'plan' "$work/ar.out" && bad "reviewer-approved plan still blocks: $(cat "$work/ar.out")" || ok
-  printf 'Approved: 2026-12-14 (reviewer)\n# Plan: r2\n' > PLAN.md && git commit -q -am replan
+  # smuggling content into "Approved:" lines, case variants, NUL bytes, an emptied body
+  printf 'Approved: 2026-12-14 (reviewer)\n# Plan: r\nslice 1\nslice 2: migrate and delete\nApproved: slice 3 drop table (reviewer)\n' > PLAN.md && git commit -q -am smuggle
+  expect 10 "$(arx next)" "a second Approved line"
+  grep -q 'only its first line' "$work/ar.out" && ok || bad "a second Approved line is not refused"
+  printf 'Approved: 2026-12-14 (reviewer)\n# Plan: r\0\nslice 99\n' > PLAN.md && git commit -q -am nul
+  expect 10 "$(arx next)" "plan with a NUL byte changed after review"
+  printf 'Approved: 2026-12-14 (reviewer)\n# Plan: r2\nslice 1\n' > PLAN.md && git commit -q -am replan
   expect 10 "$(arx next)" "plan changed after its review"
   grep -q 'changed after its review' "$work/ar.out" && ok || bad "a changed plan keeps its reviewer approval"
+  # verdict "user": a decision of the user waits
+  printf '# Plan: r3\nslice 1: delete user accounts\n' > PLAN.md && git commit -q -am r3
+  arx review-prep --plan >/dev/null; expect 0 "$(arx review-done --plan user)" "review-done --plan user"
+  expect 20 "$(arx next)" "a decision for the user waits"
+  grep -q 'waiting for plan approval' "$work/ar.out" && ok || bad "verdict user does not wait for plan approval"
+  # user mode: reviewer approvals and near-misses do not count
   jq '.plan_approval = "user"' .agent-rules.json > tmp/cfg.json && cat tmp/cfg.json > .agent-rules.json && git commit -q -am "user approval"
   accept_tty >/dev/null 2>&1
+  printf 'Approved: 2026-12-14 (reviewer)\n# Plan: r3\nslice 1\n' > PLAN.md && git commit -q -am rv
   expect 20 "$(arx next)" "user mode: a reviewer approval does not count"
-  expect 1 "$(arx review-done --plan)" "review-done --plan refused in user mode"
-  jq '.plan_approval = "maybe"' .agent-rules.json > tmp/cfg.json && cat tmp/cfg.json > .agent-rules.json
-  arx doctor >/dev/null; grep -q 'FIX   plan_approval' "$work/ar.out" && ok || bad "doctor accepts an invalid plan_approval"
-  git checkout -q .agent-rules.json; rm -rf tmp/review
+  printf 'Approved: 2026-12-14 (Reviewer)\n# Plan: r3\nslice 1\n' > PLAN.md && git commit -q -am rv2
+  expect 10 "$(arx next)" "user mode: a near-miss reviewer line is invalid, not a user approval"
+  expect 1 "$(arx review-done --plan approve)" "review-done --plan refused in user mode"
+  arx report >/dev/null; grep -q 'Plan: PLAN.md has an invalid approval line' "$work/ar.out" && ok || bad "ar report does not show the plan approval state"
+  for v in '"reviewer\n"' '"Reviewer"' 'true' '["reviewer"]'; do
+    jq --argjson v "$v" '.plan_approval = $v' .agent-rules.json > tmp/cfg.json && cat tmp/cfg.json > .agent-rules.json
+    arx doctor >/dev/null; grep -q 'FIX   plan_approval' "$work/ar.out" && ok || bad "doctor accepts plan_approval $v"
+    git checkout -q .agent-rules.json
+  done
+  rm -rf tmp/review
   # > 200 changed lines → review; lockfiles do not count
   git switch -q -c agent/four main
   arx start >/dev/null
@@ -656,7 +682,7 @@ PY
   # I8: a review is outdated after more than 50 further lines
   git switch -q -c agent/i8 main
   arx start --class risky >/dev/null
-  printf 'Approved: 2026-12-14\n' > PLAN.md; git add PLAN.md; git commit -q -m plan
+  printf 'Approved: 2026-12-14\n# Plan\n' > PLAN.md; git add PLAN.md; git commit -q -m plan
   echo x >> a.txt; git commit -q -am x; arx verify >/dev/null; arx review-done >/dev/null
   expect 0 "$(arx next)" "fresh review"
   seq 1 80 > more.txt; git add more.txt; git commit -q -m more; arx verify >/dev/null

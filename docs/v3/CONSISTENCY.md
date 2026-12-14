@@ -101,7 +101,7 @@ Both parts are updated with every change to the core.
 | (l) Review finding the agent does not share | Step 6: justified under "Open items". | *done* (if everything passes) |
 | (m) User names an existing branch with their own uncommitted changes | 3: user's branch; not resuming, but `git status` dirty → case 2, baseline empty → *passes* only exit 0; pre-existing errors → step 5 line 2. | *not done* with errors under "Open items", or *done* on exit 0 |
 | (n) `check` exceeds `check_timeout_s` | *did not run* → step 5 commits; stop hook blocks once → check result "did not run". | *unverified* (last run) |
-| (o) *risky*, `plan_approval: "reviewer"` | 4: `PLAN.md`, commit → `ar review-prep --plan` → `reviewer` (blocking findings: plan changed and committed; a decision of the user: *waiting for plan approval*) → `ar review-done --plan` → `Approved: <date> (reviewer)` → 5. A later plan change voids it (`ar next` acts). | *done* / *waiting for plan approval* |
+| (o) *risky*, `plan_approval: "reviewer"` | 4: `PLAN.md`, commit → `ar review-prep --plan` → `reviewer` → verdict `approve`: `ar review-done --plan approve`, `Approved: YYYY-MM-DD (reviewer)` as first line → 5; `change`: plan changed, committed, prepared and reviewed again; `user`: `ar review-done --plan user`. A later plan change voids the approval (`ar next` acts). | *done* / *waiting for plan approval* |
 
 Not covered: whether the tools behave as described in DESIGN §5, and whether agents
 follow the rules (DESIGN §9).

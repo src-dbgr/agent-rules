@@ -40,8 +40,9 @@ Your verdict replaces the user's plan approval, so be the user's sceptic. Check,
    anything under core "Only when ordered")? That is always blocking: the user must approve.
 
 Mark each finding **blocking** (the plan must change, or the user must decide) or **note**.
-End state *done* means "no blocking finding left"; say explicitly whether the plan may be
-approved by review.
+End with exactly one verdict line: `Verdict: approve` (no blocking finding), `Verdict: change`
+(blocking findings the main agent can fix in the plan) or `Verdict: user` (a decision that
+belongs to the user). Your end state is *done* whenever you carried out the review.
 
 ## Return
 
