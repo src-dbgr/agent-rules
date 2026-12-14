@@ -28,7 +28,7 @@ while [ $# -gt 0 ]; do
     --force) force=1 ;;
     --hooks-only) hooks_only=1 ;;
     --git-only) git_only=1; hooks_only=1 ;;
-    --check) shift; check_cmd="${1:-}" ;;
+    --check) [ $# -ge 2 ] || { echo "install: --check needs a command" >&2; exit 64; }; shift; check_cmd="$1" ;;
     -*) echo "install: unknown option $1" >&2; exit 64 ;;
     *) target="$1" ;;
   esac
@@ -111,7 +111,9 @@ settings="$target/.claude/settings.json"
 hp='"$CLAUDE_PROJECT_DIR"/.claude/hooks'
 if command -v jq >/dev/null 2>&1; then
   [ -f "$settings" ] || echo '{}' > "$settings"
-  stop_timeout="$(( $(jq -r '.check_timeout_s // 300' "$cfg") + 60 ))"
+  cto="$(jq -r '.check_timeout_s // 300' "$cfg" 2>/dev/null || echo 300)"
+  case "$cto" in ''|*[!0-9]*) warn "check_timeout_s in .agent-rules.json is not a whole number; using 300"; cto=300 ;; esac
+  stop_timeout="$(( cto + 60 ))"
   tmpf="$(mktemp)"
   jq --arg guard "$hp/agent-rules-guard-git.sh" \
      --arg gfiles "$hp/agent-rules-guard-files.sh" \
@@ -189,7 +191,17 @@ if [ $git_only -eq 0 ]; then
   {
     echo "version $version"
     for f in ${placed[@]+"${placed[@]}"}; do printf '%s  %s\n' "$(sha "$target/$f")" "$f"; done
-  } > "$manifest"
+    # Keep entries of earlier, larger installs (e.g. a full install before --hooks-only).
+    if [ -f "$manifest" ]; then
+      while IFS= read -r line; do
+        case "$line" in version*|"") continue ;; esac
+        f="${line#*  }"
+        printf '%s\n' ${placed[@]+"${placed[@]}"} | grep -qxF "$f" && continue
+        [ -f "$target/$f" ] && printf '%s\n' "$line"
+      done < "$manifest"
+    fi
+  } > "$manifest.new"
+  mv "$manifest.new" "$manifest"
 fi
 
 # --- tmp/ ----------------------------------------------------------------------------------

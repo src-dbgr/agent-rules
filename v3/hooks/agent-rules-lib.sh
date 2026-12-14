@@ -34,14 +34,29 @@ ar_json_field() {  # ar_json_field <json> <jq-filter>
   printf '%s' "$1" | jq -r "$2" 2>/dev/null
 }
 
+# Checked-out branch; empty on detached HEAD.
+ar_branch() { git symbolic-ref --short -q HEAD 2>/dev/null || true; }
+
 # Branch note of a branch: <git common dir>/agent-rules/branch/<branch>/ (core, terms).
 ar_note_dir() {  # ar_note_dir [branch]
   local gd b="${1:-}"
   gd="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" ||
     gd="$(cd "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null && pwd)" || return 1
-  [ -n "$b" ] || b="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" || return 1
-  [ -n "$b" ] && [ "$b" != "HEAD" ] || return 1
+  [ -n "$b" ] || b="$(ar_branch)"
+  [ -n "$b" ] || return 1
   printf '%s/agent-rules/branch/%s\n' "$gd" "$b"
+}
+
+# Run argv with a timeout in its own process group; stdin is /dev/null, so a command cannot
+# read input meant for the caller. On timeout the whole group is killed and the exit is 142.
+ar_timeout() {  # ar_timeout <seconds> <argv...>
+  perl -e '
+    my $t = shift; $t = 300 unless $t =~ /^\d+$/ && $t > 0;
+    my $pid = fork; die "fork: $!" unless defined $pid;
+    if (!$pid) { setpgrp(0, 0); exec @ARGV or exit 127; }
+    local $SIG{ALRM} = sub { kill "TERM", -$pid; sleep 1; kill "KILL", -$pid; waitpid($pid, 0); exit 142; };
+    alarm $t; waitpid($pid, 0); my $s = $?;
+    exit($s & 127 ? 128 + ($s & 127) : $s >> 8);' "$@" < /dev/null
 }
 
 # Run a shell command in the repository root with a timeout; output to <outfile>.
@@ -49,7 +64,7 @@ ar_note_dir() {  # ar_note_dir [branch]
 ar_run_timed() {  # ar_run_timed <timeout_s> <outfile> <command>
   local rc=0 root
   root="$(git rev-parse --show-toplevel)" || return 1
-  (cd "$root" && perl -e 'alarm shift; exec @ARGV' "$1" bash -c "$3") > "$2" 2>&1 || rc=$?
+  (cd "$root" && ar_timeout "$1" bash -c "$3") > "$2" 2>&1 || rc=$?
   printf '%s\n' "$rc"
 }
 
@@ -62,20 +77,22 @@ ar_rc_verdict() {
   esac
 }
 
-# Error-like lines of <out> that do not appear in <baseline> (normalised: no ANSI colours,
-# durations or trailing blanks). Empty output = no new error lines.
+# Lines of <out> that do not appear in <baseline>, after removing ANSI colours, durations and
+# trailing blanks. Every line counts, not only lines with error words: a new failure of a
+# formatter or a TAP "not ok" must not pass as "only baseline errors". Empty = nothing new.
 ar_norm() {
   [ -f "$1" ] || return 0
-  perl -pe 's/\e\[[0-9;]*[A-Za-z]//g; s/\b\d[\d.]*\s*m?s\b//g; s/[ \t\r]+$//' "$1"
+  perl -pe 's/\e\[[0-9;]*[A-Za-z]//g; s/\b\d[\d.]*\s*m?s\b//g; s/[ \t\r]+$//' "$1" | grep -v '^$'
 }
-ar_new_errors() {  # ar_new_errors <out> <baseline>
+ar_new_lines() {  # ar_new_lines <out> <baseline>
   local b; b="$(mktemp)"
-  ar_norm "$2" | sort -u > "$b"
-  ar_norm "$1" | grep -iE 'error|fail|panic|exception|✗|✖' | sort -u | comm -23 - "$b"
+  ar_norm "$2" | LC_ALL=C sort -u > "$b"
+  ar_norm "$1" | LC_ALL=C sort -u | LC_ALL=C comm -23 - "$b"
   rm -f "$b"
 }
 
-# The end state the agent wrote in its last reply ("End state: <name>"), if any.
+# The end state the agent wrote in its last reply ("End state: <name>"), lower case, if any.
+# Markdown (*, `, _) is ignored; on a line, the first "End state:" counts; the last such line wins.
 ar_last_claim() {  # ar_last_claim <hook input json>
   local msg tp
   msg="$(ar_json_field "$1" '.last_assistant_message // empty')"
@@ -86,8 +103,11 @@ ar_last_claim() {  # ar_last_claim <hook input json>
               | if type == "array" then (map(select(.type == "text") | .text) | join("\n")) else tostring end
               | select(length > 0)] | last // ""' 2>/dev/null)"
   fi
-  printf '%s' "$msg" | sed -n 's/.*End state:[[:space:]]*\**\([a-z][a-z ]*[a-z]\).*/\1/p' | tail -1
+  printf '%s\n' "$msg" | perl -ne 'tr/*`_//d; $c = lc $1 if /end state:\s*([a-z][a-z ]*)/i; END { $c =~ s/\s+$//; print $c if defined $c }'
 }
+
+# Is the claimed end state "done" (also "done with open items")?
+ar_claims_done() { case "$1" in done|"done "*) return 0 ;; *) return 1 ;; esac; }
 
 # The plugin hook steps back when the same hooks were placed in the project by install.sh and
 # are registered in .claude/settings.json (no double runs).

@@ -74,10 +74,13 @@ Both parts are updated with every change to the core.
 | 64 | Skill `clarify` for *small*/*normal* | The result comes before the slice list from step 4 and in the report; `PLAN.md` only for *risky*. |
 | 65 | `/clear` with a new session ID ↔ stop check | `session-start.sh` creates a start entry if none exists yet for the session; since 3.1 `install.sh` registers it for every source (3.0.x: `startup` only, so this did not happen in script installs). |
 | 66 | Core steps 3–8 ↔ `ar` | The core names the `ar` command for each piece of bookkeeping; `ar` does not decide what the core leaves to judgement (class, slices, whether a baseline error is the one being fixed, review findings). Without `ar` the core still reads as a manual procedure. |
-| 67 | `ar next` ↔ end states | `ar next` computes only *waiting for plan approval*, *not done* (four failed verifies), *unverified* and *done*; *waiting for answer* and the other *not done* cases stay the agent's. |
+| 67 | `ar next` ↔ end states | `ar next` computes *waiting for plan approval*, *not done* (failed verify on this tree; invalid config; changed gates), *unverified* and *done*; *waiting for answer* and the other *not done* cases stay the agent's. It always reaches `finish:` once the work is committed and verified. |
 | 68 | Claim check ↔ `stop_hook_active` | The claim check blocks once, like the check result; the next stop goes through. It runs only when a branch note exists, so projects without `ar` are untouched. |
 | 69 | "Only when ordered": changing hooks ↔ `guard-files.sh` | The guard blocks even when the user ordered it; per "Hooks and permissions" the user makes the change. Same as `guard-git.sh` for git actions. |
-| 70 | Three attempts ↔ `ar next` | Core: three attempts at the same spot. `ar next` finishes *not done* after four failed `ar verify` in a row (one initial run plus three fixes); per-spot counting stays the agent's. |
+| 70 | Three attempts ↔ `ar next` | Core: three attempts at the same spot. `ar next` says *not done* after each failed `ar verify` and that the attempts are used up after four in a row; whether to try again (per spot) stays the agent's. |
+| 72 | Core step 5 "only files from your task" ↔ `ar next` | Paths already changed at `ar start` are recorded and ignored while unchanged, so the agent is never pushed to commit the user's files. |
+| 73 | Baseline ↔ re-running `ar start` | An existing note is kept unless `--new` (a different task); the core forbids using it to restart one's own task, so a broken tree cannot become the baseline by accident. |
+| 74 | "Only when ordered": changing hooks ↔ `ar accept-gates` | The gate signature makes changes visible; confirming them is the user's (core "Never"), and `guard-git.sh` blocks the command for the agent. |
 | 71 | Skill `decide` ↔ core "Project knowledge" | The core ranks check > decision record > `AGENTS.md` line; the skill holds the record format. A decision record is a file change and goes through steps 5–6. |
 
 ## B. Scenarios

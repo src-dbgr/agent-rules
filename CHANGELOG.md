@@ -10,16 +10,17 @@ Versionierung semantisch (MAJOR.MINOR.PATCH) auf das Gesetzbuch als Ganzes.
 
 ## v3 3.1.0 — 2026-12-14
 
-Closed loop: what can be checked is decided by scripts, the agent judges (ideas from Kent C. Dodds' "closing the agentic loop", `docs/v3/DESIGN.md` §12.6). Projects update by running `v3/install.sh` again; 3.0.x installs have no manifest yet, so the first update needs `--force`.
+Closed loop: what can be checked is decided by scripts, the agent judges (ideas from Kent C. Dodds' "closing the agentic loop", `docs/v3/DESIGN.md` §12.6). Projects update by running `v3/install.sh` again; 3.0.x installs have no manifest yet, so the first update needs `--force`. Before release an independent review (Claude Fable 5.2) found four paths to a false *done* or a removed gate and ten further issues; all are fixed and tested (`docs/v3/DESIGN.md` §11).
 
 ### Added
-- `v3/bin/ar`, the workflow helper (installed to `.claude/agent-rules/ar`): `start` (branch note, baseline), `check`, `verify`, `next`, `review-prep`, `review-done`, `report`, `doctor`. `ar next` returns exactly one next step in a fixed order (exit 0 finish, 10 act, 20 wait).
-- `v3/hooks/guard-files.sh`: PreToolUse on Edit/Write/MultiEdit/NotebookEdit; blocks changes to installed hooks, the helper, the project config and hook entries in `.claude/settings*.json`.
-- `v3/hooks/guard-git.sh`: blocks `git merge` on a protected branch and shell writes to the gates.
+- `v3/bin/ar`, the workflow helper (installed to `.claude/agent-rules/ar`): `start` (branch note, baseline), `check`, `verify`, `next`, `review-prep`, `review-done`, `report`, `doctor`. `ar next` returns exactly one next step in a fixed order (exit 0 finish, 10 act, 20 wait). It ignores files the user had changed before `ar start`, refuses to replace a note unless `--resume`/`--new`, re-requests an outdated review, and stops when hooks or the project config changed since the start (`ar accept-gates` is the user's).
+- `v3/hooks/guard-files.sh`: PreToolUse on Edit/Write/MultiEdit/NotebookEdit; blocks changes to hooks, the helper, the project config, `.git/config`, `.git/hooks` and `ar` state; settings edits are applied to a copy and blocked if hook keys change. Case-insensitive, fails closed.
+- `v3/hooks/guard-git.sh`: blocks `git merge` on a protected branch, `--no-veri…` abbreviations, `ar accept-gates` and shell or git writes to the gates (also whole directories, `dd of=`, `git checkout -- <gate>`); fails closed on any unexpected exit.
 - Stop hook: a reply ending in `End state: done` is held once against `ar next`; green results are cached per session and tree; a red `check` with only baseline errors lets the stop through.
 - Install manifest `.claude/agent-rules/manifest`; `v3/hooks/session-start.sh` reports hand-edited installed files and, with `AGENT_RULES_HOME` set, an install older than the source.
 - Skill `decide` (options with one-way/two-way doors, records in `docs/decisions/`); skills `testing` (prove behaviour in the running app), `plan-and-slice` and `deliver` (door and cleanup fields).
-- CI: v3 as its own job (syntax, `shellcheck -S error`, schema, tests), independent of the v2 chain. Tests: 280 cases (was 184) plus the stop-check matrix.
+- Checks run with stdin from `/dev/null`, in their own process group (a timeout kills it whole); the baseline comparison uses every output line, not only lines with error words.
+- CI: v3 as its own job (syntax, `shellcheck -S error`, schema, tests), independent of the v2 chain. Tests: 346 cases (was 184) plus the stop-check matrix.
 
 ### Changed
 - Core: steps 3, 5, 6 and 8 name the `ar` command instead of describing the bookkeeping; "Project knowledge" ranks a check over a decision record over an `AGENTS.md` line (143 lines).

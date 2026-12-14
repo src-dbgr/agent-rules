@@ -45,8 +45,8 @@ verdicts over your impression. If `ar` is missing, do its steps by hand as descr
    If the task requires no file change (question, analysis, only push or PR), skip 3–6.
 3. **Start.** Working branch: the one from step 1, else the one the user names, else
    `git switch -c agent/<topic>`. Then `ar start --class <class>` (add `--ui` / `--perf` when
-   they are affected; `--resume` when resuming). It refuses protected branches and records the
-   baseline. If the task fixes a bug or performance problem: skill `diagnose` — show or measure
+   they are affected; `--resume` when resuming; `--new` only for a different task on a branch
+   that already has a note). It refuses protected branches and records the baseline. If the task fixes a bug or performance problem: skill `diagnose` — show or measure
    it with a command; the same command later proves the fix.
 4. **Plan.** *small*: one slice, its check command is `check`. *normal*: before building, name
    the slices and one check command per slice. *risky*: if goal, limits or acceptance cannot be
@@ -61,7 +61,8 @@ verdicts over your impression. If `ar` is missing, do its steps by hand as descr
    - otherwise fix, at most three attempts at the same spot, then commit and go to step 8.
    Change only what the task asks for; mention anything else you notice in the report.
 6. **Verify.** `ar verify` runs `check` and the matching invariants; treat anything that does
-   not pass as in step 5. Then `ar next` until it says `finish:`. It asks for the sub-agent
+   not pass as in step 5. Then `ar next` until it says `finish:` (after a failed `ar verify` it
+   says *not done*; fix and verify again while attempts remain). It asks for the sub-agent
    `reviewer` when the class is *risky* or more than 200 lines changed (`ar review-prep` puts
    diff and check output into `tmp/review/`); fix each finding (as in step 5) or list it with
    a reason under "Open items", then `ar review-done`.
@@ -100,7 +101,8 @@ No exceptions, not even when ordered:
 
 - Secrets in code or commits.
 - Bypassing a hook for an action: `--no-verify`, redirecting `core.hooksPath`, disabling hooks
-  via `-c` or `disableAllHooks`.
+  via `-c` or `disableAllHooks`. Writing `ar`'s state (`.git/agent-rules/`) by hand, or running
+  `ar accept-gates` (the user's confirmation that they changed the gates).
 
 ## Only when ordered
 

@@ -4,16 +4,17 @@
 # Scripts decide what can be checked; the agent judges. `ar` does the bookkeeping of core
 # steps 3–8 so the agent does not keep it in its head:
 #
-#   ar start [--resume] [--class small|normal|risky] [--ui] [--perf]
-#                         branch note: start commit, class, baseline (check + matching invariants)
+#   ar start [--class small|normal|risky] [--ui] [--perf] [--resume | --new]
+#                         branch note: start commit, class, baseline, pre-existing changes, gates
 #   ar check [--slice "<command>"]
 #                         run `check` (or a slice's command), verdict against the baseline
 #   ar verify             run `check` and the matching invariants on the current tree (step 6)
 #   ar review-prep        write diff and check output to tmp/review/ for the sub-agent reviewer
 #   ar review-done        record that the review was carried out and its findings handled
 #   ar next               the one next step, by a fixed order (exit 0 finish, 10 act, 20 wait)
-#   ar report             commands run with exit codes, baseline errors, warnings (for step 8)
+#   ar report             commands run with exit codes, baseline, review, warnings (step 8)
 #   ar doctor             tools, hooks and configuration; prints the fix for each problem
+#   ar accept-gates       the USER confirms a deliberate change of hooks or .agent-rules.json
 #
 # State lives in the branch note (core, terms); nothing here is versioned or pushed.
 # Compatible with bash 3.2 (macOS). Needs git, jq, perl.
@@ -30,21 +31,26 @@ for t in git jq perl; do command -v "$t" >/dev/null 2>&1 || die "$t missing (ar 
 root="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not inside a git repository"
 cd "$root" || die "cannot enter $root"
 cfg="$root/.agent-rules.json"
-cfgq() { [ -f "$cfg" ] && jq -r "$1" "$cfg" 2>/dev/null; }
+cfg_ok=1; [ ! -f "$cfg" ] || jq -e . "$cfg" >/dev/null 2>&1 || cfg_ok=0
+cfgq() { [ -f "$cfg" ] && [ $cfg_ok -eq 1 ] && jq -r "$@" "$cfg" 2>/dev/null; }
+num() { case "$1" in ''|*[!0-9]*) echo "$2" ;; *) echo "$1" ;; esac; }
 
 EXCL=(-- . ':(exclude)PLAN.md' ':(exclude)PROGRESS.md' ':(exclude)tmp')
-LOCKS=':(exclude)*package-lock.json :(exclude)*yarn.lock :(exclude)*pnpm-lock.yaml :(exclude)*bun.lockb :(exclude)*Cargo.lock :(exclude)*go.sum :(exclude)*poetry.lock :(exclude)*uv.lock :(exclude)*Gemfile.lock :(exclude)*composer.lock :(exclude)*.min.js :(exclude)*.min.css :(exclude)*.snap'
+LOCKS=(':(exclude)*package-lock.json' ':(exclude)*yarn.lock' ':(exclude)*pnpm-lock.yaml' ':(exclude)*bun.lockb'
+       ':(exclude)*Cargo.lock' ':(exclude)*go.sum' ':(exclude)*poetry.lock' ':(exclude)*uv.lock'
+       ':(exclude)*Gemfile.lock' ':(exclude)*composer.lock' ':(exclude)*.min.js' ':(exclude)*.min.css' ':(exclude)*.snap')
 TESTS_RE='(^|/)(tests?|__tests__|spec|e2e)/|[._-](test|spec)\.[A-Za-z]+$|_test\.go$|(^|/)test_[^/]*\.py$'
+TAB="$(printf '\t')"
 
 LAST_VERDICT=""
-branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo HEAD)"
-note="$(ar_note_dir "$branch" 2>/dev/null || true)"
+branch="$(ar_branch)"
+note=""; [ -z "$branch" ] || note="$(ar_note_dir "$branch" 2>/dev/null || true)"
 check_cmd="$(cfgq '.check // empty')"
-check_to="$(cfgq '.check_timeout_s // 300')"; check_to="${check_to:-300}"
+check_to="$(num "$(cfgq '.check_timeout_s // 300')" 300)"
 
 protected() {
   local pat pats
-  if [ -f "$cfg" ]; then pats="$(cfgq '(.protected_branches // ["main","master"])[]')"; else pats="$(printf 'main\nmaster')"; fi
+  pats="$(cfgq '(.protected_branches // ["main","master"])[]')"
   [ -n "$pats" ] || pats="$(printf 'main\nmaster')"
   while IFS= read -r pat; do
     [ -n "$pat" ] || continue
@@ -53,174 +59,246 @@ protected() {
   done <<< "$pats"
   return 1
 }
-dirty() { [ -n "$(git status --porcelain "${EXCL[@]}" 2>/dev/null)" ]; }
+has_head() { git rev-parse --verify -q HEAD >/dev/null 2>&1; }
 start_commit() { cat "$note/start-commit" 2>/dev/null; }
 tree_hash() { ar_content_hash "$(start_commit)"; }
 flag() { grep -qx "$1" "$note/flags" 2>/dev/null; }
 class() { cat "$note/class" 2>/dev/null || echo normal; }
-need_note() { [ -n "$note" ] && [ -f "$note/start-commit" ] || die "no branch note for \"$branch\": run ar start first"; }
+need_note() { [ -n "$note" ] && [ -f "$note/start-commit" ] || die "no branch note for \"${branch:-detached HEAD}\": run ar start first"; }
 
-# Invariants whose `when` matches the flags of the branch note: name<TAB>timeout<TAB>cmd
-invariants() {
+# --- working tree ---------------------------------------------------------------------------
+# Changed paths (tracked and untracked), without PLAN.md, PROGRESS.md and tmp/.
+status_paths() {
+  git status --porcelain=v1 -z --untracked-files=all "${EXCL[@]}" 2>/dev/null |
+    perl -0ne 'chomp; if ($skip) { $skip = 0; next } my $x = substr($_, 0, 1);
+               print substr($_, 3), "\n"; $skip = 1 if $x eq "R" || $x eq "C";'
+}
+path_sig() { if [ -f "$1" ] || [ -L "$1" ]; then git hash-object -- "$1" 2>/dev/null || echo unreadable; elif [ -d "$1" ]; then echo dir; else echo deleted; fi; }
+# Paths changed in the working tree that were not already changed, identically, at ar start
+# (the user's own uncommitted files are not the agent's to commit — core step 5).
+dirty_paths() {
+  local p
+  status_paths | while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    grep -qxF "$(path_sig "$p")$TAB$p" "$note/foreign" 2>/dev/null || printf '%s\n' "$p"
+  done
+}
+dirty() { [ -n "$(dirty_paths)" ]; }
+snapshot_foreign() {
+  local p
+  status_paths | while IFS= read -r p; do [ -n "$p" ] && printf '%s\t%s\n' "$(path_sig "$p")" "$p"; done > "$note/foreign"
+}
+
+# --- gates: hooks and configuration the agent must not change (core, "Only when ordered") ----
+gates_sig() {
+  {
+    printf 'hooksPath=%s\n' "$(git config --get core.hooksPath 2>/dev/null)"
+    for f in .agent-rules.json .claude/agent-rules/manifest .githooks/pre-push .githooks/pre-commit; do
+      printf '== %s\n' "$f"; cat "$f" 2>/dev/null
+    done
+    for f in .claude/settings.json .claude/settings.local.json; do
+      printf '== %s\n' "$f"; [ -f "$f" ] && { jq -S '{hooks, disableAllHooks}' "$f" 2>/dev/null || cat "$f"; }
+    done
+  } | ar_sha256
+}
+
+# --- commands from the configuration --------------------------------------------------------
+# Entries to run: key<TAB>name<TAB>timeout<TAB>index (index -1 = check). Commands are read by
+# index (entry_cmd), never through a text format, so quotes, backslashes and tabs survive.
+entries() {
   local ui=false perf=false
+  [ -n "$check_cmd" ] && printf 'check\tcheck\t%s\t-1\n' "$check_to"
   flag ui && ui=true; flag perf && perf=true
-  [ -f "$cfg" ] || return 0
-  jq -r --argjson ui "$ui" --argjson perf "$perf" '
-    (.invariants // [])[]
-    | select((.when // null) == null or ((.when | index("ui")) and $ui) or ((.when | index("perf")) and $perf))
-    | [.name, ((.timeout_s // 600) | tostring), (.cmd | gsub("\n"; " "))] | @tsv' "$cfg"
+  cfgq --argjson ui "$ui" --argjson perf "$perf" '
+    (.invariants // []) | to_entries[]
+    | select((.value.when // null) == null or ((.value.when | index("ui")) and $ui) or ((.value.when | index("perf")) and $perf))
+    | [("inv-" + (.value.name | gsub("[^A-Za-z0-9_.-]"; "_"))), (.value.name | gsub("[\t\n]"; " ")),
+       ((.value.timeout_s // 600) | tostring), (.key | tostring)] | @tsv'
+}
+entry_cmd() {  # entry_cmd <index>
+  if [ "$1" = -1 ]; then printf '%s' "$check_cmd"; else cfgq --argjson i "$1" '.invariants[$i].cmd'; fi
 }
 
 logrun() {  # logrun <kind> <name> <rc> <verdict> <cmd>
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$1" "$2" "$3" "$4" "$(tree_hash 2>/dev/null)" "$5" >> "$note/log.tsv"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$1" "$2" "$3" "$4" "$(tree_hash 2>/dev/null)" \
+    "$(printf '%s' "$5" | tr '\t\n' '  ')" >> "$note/log.tsv"
 }
 
-# Run one command, judge it against its baseline (if any). Prints one line, returns 0 if it passes.
-judge() {  # judge <kind> <name> <timeout> <cmd>
-  local kind="$1" name="$2" to="$3" cmd="$4" out rc verdict new base="$note/baseline/$2"
+# Run one command, judge it against its baseline (if any). Prints its result; 0 if it passes.
+judge() {  # judge <kind> <key> <name> <timeout> <cmd>
+  local kind="$1" key="$2" name="$3" to="$4" cmd="$5" out rc verdict new="" base="$note/baseline/$2"
   mkdir -p "$note/out"
-  out="$note/out/$name.out"
-  rc="$(ar_run_timed "$to" "$out" "$cmd")"
-  verdict="$(ar_rc_verdict "$rc")"; new=""
-  if [ "$verdict" = failed ] && [ -f "$base.rc" ] && [ "$(cat "$base.rc")" != 0 ]; then
-    new="$(ar_new_errors "$out" "$base.out")"
-    if [ -z "$new" ]; then verdict="passes-baseline"; fi
+  out="$note/out/$key.out"
+  rc="$(ar_run_timed "$(num "$to" 300)" "$out" "$cmd")"
+  verdict="$(ar_rc_verdict "$rc")"
+  if [ "$verdict" = failed ] && [ -f "$base.rc" ] && [ "$(cat "$base.rc")" != 0 ] && [ -s "$base.out" ]; then
+    new="$(ar_new_lines "$out" "$base.out")"
+    [ -n "$new" ] || verdict="passes-baseline"
   fi
   logrun "$kind" "$name" "$rc" "$verdict" "$cmd"
   LAST_VERDICT="$verdict"
-  printf '%-16s %-14s exit %-4s %s\n' "$name" "$verdict" "$rc" "$cmd"
+  printf '%-16s %-15s exit %-4s %s\n' "$name" "$verdict" "$rc" "$cmd"
   case "$verdict" in
     failed)
       printf -- '--- last lines of %s ---\n' "$out"; tail -n 30 "$out"
-      [ -n "$new" ] && { printf -- '--- error lines not in the baseline ---\n%s\n' "$new"; }
+      [ -n "$new" ] && printf -- '--- lines not in the baseline ---\n%s\n' "$(printf '%s\n' "$new" | head -n 30)"
       printf -- '---\n' ;;
-    did-not-run) [ "$rc" = 142 ] && echo "  (timed out after ${to} s)" || echo "  (command or tool missing)" ;;
-    passes-baseline) echo "  (only errors already in the baseline; judge whether one of them is the error your task fixes)" ;;
+    did-not-run) if [ "$rc" = 142 ]; then echo "  (timed out after ${to} s)"; else echo "  (command or tool missing)"; fi ;;
+    passes-baseline) echo "  (fails exactly as in the baseline; judge whether that includes the error your task fixes)" ;;
   esac
   case "$verdict" in passes|passes-baseline) return 0 ;; *) return 1 ;; esac
 }
 
+# --- start ----------------------------------------------------------------------------------
+merge_base() {  # start commit for a resumed task without a note: where the branch left its base
+  local b mb
+  for b in "$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null)" $(cfgq '(.protected_branches // [])[]') main master; do
+    [ -n "$b" ] && git rev-parse --verify -q "$b^{commit}" >/dev/null 2>&1 || continue
+    mb="$(git merge-base HEAD "$b" 2>/dev/null)" && [ -n "$mb" ] && { echo "$mb"; return; }
+  done
+  git rev-parse HEAD
+}
+
 cmd_start() {
-  local resume=0 cls="" ui=0 perf=0
+  local resume=0 new=0 cls="" ui=0 perf=0 key name to idx rc cmd
   while [ $# -gt 0 ]; do
     case "$1" in
       --resume) resume=1 ;;
-      --class) shift; cls="${1:-}" ;;
+      --new) new=1 ;;
+      --class) [ $# -ge 2 ] || die "start: --class needs small|normal|risky"; shift; cls="$1" ;;
       --ui) ui=1 ;;
       --perf) perf=1 ;;
       *) die "start: unknown option $1" ;;
     esac; shift
   done
   case "$cls" in ""|small|normal|risky) ;; *) die "start: --class small|normal|risky" ;; esac
-  [ "$branch" != HEAD ] || die "detached HEAD: switch to a working branch first (git switch -c agent/<topic>)"
+  [ $cfg_ok -eq 1 ] || die ".agent-rules.json is not valid JSON — the user must fix it (ar doctor)"
+  [ -n "$branch" ] || die "detached HEAD: switch to a working branch first (git switch -c agent/<topic>)"
+  has_head || die "the branch has no commit yet: make an initial commit first"
   if protected "$branch"; then
     echo "\"$branch\" is protected. Create the working branch first: git switch -c agent/<topic>"
     echo "(uncommitted changes move along), then run ar start again."
     exit 10
   fi
-  if [ $resume -eq 1 ] && [ -f "$note/start-commit" ]; then
+  if [ -f "$note/start-commit" ] && [ $new -eq 0 ]; then
+    if [ $resume -eq 0 ]; then
+      echo "A branch note for \"$branch\" exists (start commit $(start_commit | cut -c1-12), class $(class))."
+      echo "Same task: ar start --resume. A different task on this branch: ar start --new"
+      echo "(--new makes the current tree the baseline; never use it to restart your own task)."
+      exit 10
+    fi
     [ -n "$cls" ] && echo "$cls" > "$note/class"
     [ $ui -eq 1 ] && { grep -qx ui "$note/flags" 2>/dev/null || echo ui >> "$note/flags"; }
     [ $perf -eq 1 ] && { grep -qx perf "$note/flags" 2>/dev/null || echo perf >> "$note/flags"; }
+    if ! git cat-file -e "$(start_commit)^{commit}" 2>/dev/null; then
+      merge_base > "$note/start-commit"
+      echo "Start commit no longer exists (history rewritten): re-anchored to $(start_commit | cut -c1-12); baseline kept."
+    fi
     echo "Resuming: branch note of \"$branch\" kept (start commit $(start_commit | cut -c1-12), class $(class))."
     exit 0
   fi
   rm -rf "$note"; mkdir -p "$note/baseline" || die "cannot write $note (baseline counts as empty)"
-  git rev-parse HEAD > "$note/start-commit"
+  if [ $resume -eq 1 ]; then merge_base > "$note/start-commit"; else git rev-parse HEAD > "$note/start-commit"; fi
   echo "${cls:-normal}" > "$note/class"
   : > "$note/flags"; [ $ui -eq 1 ] && echo ui >> "$note/flags"; [ $perf -eq 1 ] && echo perf >> "$note/flags"
   : > "$note/baseline.txt"
-  if [ $resume -eq 1 ] || dirty; then
-    echo "Branch note created; baseline stays empty ($([ $resume -eq 1 ] && echo resuming || echo 'working tree not clean')): only exit 0 counts as passing."
+  snapshot_foreign
+  gates_sig > "$note/gates"
+  if [ $resume -eq 1 ] || [ -s "$note/foreign" ]; then
+    echo "Branch note created (start commit $(start_commit | cut -c1-12)); baseline stays empty ($([ $resume -eq 1 ] && echo 'resuming without a note' || echo 'working tree not clean')): only exit 0 counts as passing."
+    [ -s "$note/foreign" ] && echo "Already changed before the start (not yours to commit): $(cut -f2 "$note/foreign" | tr '\n' ' ')"
     exit 0
   fi
-  local name to cmd rc
-  {
-    if [ -n "$check_cmd" ]; then printf 'check\t%s\t%s\n' "$check_to" "$check_cmd"; fi
-    invariants
-  } | while IFS="$(printf '\t')" read -r name to cmd; do
-    rc="$(ar_run_timed "$to" "$note/baseline/$name.out" "$cmd")"
-    echo "$rc" > "$note/baseline/$name.rc"
+  while IFS="$TAB" read -r key name to idx; do
+    [ -n "$key" ] || continue
+    cmd="$(entry_cmd "$idx")"
+    rc="$(ar_run_timed "$(num "$to" 300)" "$note/baseline/$key.out" "$cmd")"
+    echo "$rc" > "$note/baseline/$key.rc"
     printf '== %s (exit %s): %s\n' "$name" "$rc" "$cmd" >> "$note/baseline.txt"
-    cat "$note/baseline/$name.out" >> "$note/baseline.txt"
+    cat "$note/baseline/$key.out" >> "$note/baseline.txt"
     printf '%-16s exit %-4s %s\n' "$name" "$rc" "$cmd"
-  done
+  done < <(entries)
   [ -n "$check_cmd" ] || echo "No check in .agent-rules.json: the end state can be at best \"unverified\"."
   echo "Branch note created (start commit $(start_commit | cut -c1-12), class $(class)). Baseline in $note/baseline.txt"
 }
 
+# --- check and verify -----------------------------------------------------------------------
 cmd_check() {
   need_note
   if [ "${1:-}" = "--slice" ]; then
     [ -n "${2:-}" ] || die "check --slice needs a command"
-    if [ "$2" = "$check_cmd" ]; then judge slice check "$check_to" "$2"; else judge slice slice "$check_to" "$2"; fi
+    if [ "$2" = "$check_cmd" ]; then judge slice check check "$check_to" "$2"; else judge slice slice slice "$check_to" "$2"; fi
     return $?
   fi
   [ -n "$check_cmd" ] || { echo "No check in .agent-rules.json: did not run."; logrun check check 127 did-not-run "(none)"; return 1; }
-  judge check check "$check_to" "$check_cmd"
+  judge check check check "$check_to" "$check_cmd"
 }
 
 cmd_verify() {
   need_note
-  local name to cmd res=passes h
+  local key name to idx res=passes h
   h="$(tree_hash)"
-  note_verdict() {  # failed wins over did-not-run, did-not-run over passes
-    case "$LAST_VERDICT" in
-      failed) res=failed ;;
-      did-not-run) [ "$res" = failed ] || res=did-not-run ;;
-    esac
-  }
-  if [ -n "$check_cmd" ]; then
-    judge verify check "$check_to" "$check_cmd"; note_verdict
-  else
-    echo "check            did-not-run    (no check in .agent-rules.json)"
-    logrun verify check 127 did-not-run "(none)"; res=did-not-run
-  fi
-  while IFS="$(printf '\t')" read -r name to cmd; do
-    [ -n "$name" ] || continue
-    judge verify "$name" "$to" "$cmd"; note_verdict
-  done < <(invariants)
+  rank() { case "$1" in failed) echo 3 ;; did-not-run) echo 2 ;; passes-baseline) echo 1 ;; *) echo 0 ;; esac; }
+  worst() { [ "$(rank "$1")" -gt "$(rank "$res")" ] && res="$1"; return 0; }
+  [ -n "$check_cmd" ] || { echo "check            did-not-run     (no check in .agent-rules.json)"; logrun verify check 127 did-not-run "(none)"; res=did-not-run; }
+  while IFS="$TAB" read -r key name to idx; do
+    [ -n "$key" ] || continue
+    judge verify "$key" "$name" "$to" "$(entry_cmd "$idx")"
+    worst "$LAST_VERDICT"
+  done < <(entries)
   if [ "$res" = failed ]; then echo "$h" >> "$note/verify-fails"; else rm -f "$note/verify-fails"; fi
   printf '%s\t%s\n' "$h" "$res" > "$note/verify"
   echo "verify: $res"
   [ "$res" = failed ] && return 1 || return 0
 }
 
-diff_lines() {
-  local s; s="$(start_commit)"
-  # shellcheck disable=SC2086
-  git diff --numstat "$s" -- . $LOCKS ':(exclude)PLAN.md' ':(exclude)PROGRESS.md' ':(exclude)tmp' 2>/dev/null |
+# --- review ---------------------------------------------------------------------------------
+numstat_lines() {  # numstat_lines <from> [<to>]
+  git diff --numstat "$@" -- . "${LOCKS[@]}" ':(exclude)PLAN.md' ':(exclude)PROGRESS.md' ':(exclude)tmp' 2>/dev/null |
     awk '$1 != "-" { n += $1 + $2 } END { print n + 0 }'
 }
-deleted_tests() { git diff --diff-filter=D --name-only "$(start_commit)" -- . 2>/dev/null | grep -E "$TESTS_RE" || true; }
+diff_lines() { numstat_lines "$(start_commit)" HEAD; }
+deleted_tests() { git diff --diff-filter=D --name-only "$(start_commit)" HEAD -- . 2>/dev/null | grep -E "$TESTS_RE" || true; }
 review_needed() { [ "$(class)" = risky ] || [ "$(diff_lines)" -gt 200 ]; }
+# A review counts for the commit it was recorded at, plus at most 50 changed lines after it.
+review_current() {
+  local r; r="$(cat "$note/reviewed" 2>/dev/null)"
+  [ -n "$r" ] && git merge-base --is-ancestor "$r" HEAD 2>/dev/null && [ "$(numstat_lines "$r" HEAD)" -le 50 ]
+}
 
 cmd_review_prep() {
   need_note
   mkdir -p tmp/review
-  git diff "$(start_commit)" "${EXCL[@]}" > tmp/review/diff.patch
-  git diff --stat "$(start_commit)" "${EXCL[@]}" > tmp/review/diffstat.txt
+  git diff "$(start_commit)" HEAD "${EXCL[@]}" > tmp/review/diff.patch
+  git diff --stat "$(start_commit)" HEAD "${EXCL[@]}" > tmp/review/diffstat.txt
   cp "$note/out/check.out" tmp/review/check.txt 2>/dev/null || echo "(no check output recorded; run ar verify)" > tmp/review/check.txt
   [ -f PLAN.md ] && cp PLAN.md tmp/review/PLAN.md
-  echo "Review inputs in tmp/review/ ($(diff_lines) changed lines). Start the sub-agent reviewer on them;"
+  echo "Review inputs in tmp/review/ ($(diff_lines) changed lines, committed only). Start the sub-agent reviewer on them;"
   echo "fix each finding (step 5) or list it with a reason under \"Open items\", then: ar review-done"
 }
 cmd_review_done() { need_note; git rev-parse HEAD > "$note/reviewed"; echo "Review recorded for $(git rev-parse --short HEAD)."; }
 
+# --- next -----------------------------------------------------------------------------------
 say() { printf '%s\n' "$*"; }
 act()  { say "next: $*"; exit 10; }
 wait_user() { say "finish: End state: $1"; [ -n "${2:-}" ] && say "$2"; exit 20; }
 
 cmd_next() {
-  [ "$branch" != HEAD ] || act "detached HEAD — switch to a working branch (git switch -c agent/<topic>)"
+  [ $cfg_ok -eq 1 ] || wait_user "not done" ".agent-rules.json is not valid JSON; the user must fix it (ar doctor). Name it under \"Open items\"."
+  [ -n "$branch" ] || act "detached HEAD — switch to a working branch (git switch -c agent/<topic>)"
+  has_head || act "the branch has no commit yet — make an initial commit"
   if [ -z "$note" ] || [ ! -f "$note/start-commit" ]; then
-    if protected "$branch" && dirty; then
+    if protected "$branch" && [ -n "$(status_paths)" ]; then
       act "you have changes on protected branch \"$branch\": git switch -c agent/<topic> (changes move along), then ar start"
     fi
-    act "ar start [--class small|normal|risky] [--ui] [--perf] — or, if the task needs no file change, finish with End state: done"
+    act "ar start --class <small|normal|risky> [--ui] [--perf] — or, if the task needs no file change, finish with End state: done"
   fi
   protected "$branch" && act "working on protected branch \"$branch\": git switch -c agent/<topic>, then ar start --resume"
-  git cat-file -e "$(start_commit)^{commit}" 2>/dev/null || act "start commit unknown (history rewritten?): ar start again"
+  git cat-file -e "$(start_commit)^{commit}" 2>/dev/null ||
+    act "start commit no longer exists (history rewritten): ar start --resume (re-anchors it, keeps the baseline)"
+  if [ -f "$note/gates" ] && [ "$(gates_sig)" != "$(cat "$note/gates")" ]; then
+    wait_user "not done" "Hooks, git hook settings or .agent-rules.json changed since ar start. Only the user may change them (core, \"Only when ordered\"). Name it under \"Open items\"; if the change was the user's, they confirm it with: ar accept-gates"
+  fi
 
   if [ "$(class)" = risky ]; then
     [ -f PLAN.md ] || act "class risky: write PLAN.md (skill plan-and-slice), commit it"
@@ -229,26 +307,27 @@ cmd_next() {
       "(If the task itself approves the plan, add \"Approved: $(date +%F)\" at the top of PLAN.md, commit it and run ar next again.)"
   fi
 
-  dirty && act "uncommitted changes: run the slice's check command (ar check --slice \"<cmd>\"), then commit only the files of your task"
+  local d; d="$(dirty_paths)"
+  [ -z "$d" ] || act "uncommitted changes ($(printf '%s' "$d" | head -n 5 | tr '\n' ' ')): run the slice's check command (ar check --slice \"<cmd>\"), then commit only the files of your task"
+  [ -n "$(git diff --name-only "$(start_commit)" HEAD "${EXCL[@]}")" ] ||
+    act "no committed change since the start commit: build the first slice — or, if the task needs no file change, finish with End state: done"
 
   local h v fails
   h="$(tree_hash)"
-  if [ -z "$(git diff --name-only "$(start_commit)" "${EXCL[@]}")" ]; then
-    act "no file change since the start commit: build the first slice — or, if the task needs none, finish with End state: done"
-  fi
   v="$(awk -F'\t' -v h="$h" '$1==h {print $2}' "$note/verify" 2>/dev/null)"
   [ -n "$v" ] || act "ar verify (no result for the current tree)"
   if [ "$v" = failed ]; then
     fails="$(wc -l < "$note/verify-fails" 2>/dev/null | tr -d ' ')"
+    say "finish: End state: not done"
     if [ "${fails:-0}" -ge 4 ]; then
-      say "finish: End state: not done"
-      say "(verify failed four times in a row — three fix attempts used; list what fails under \"Open items\")"
-      exit 0
+      say "(ar verify failed ${fails} times in a row: the three fix attempts are used up. List what fails under \"Open items\".)"
+    else
+      say "(ar verify failed on this tree. If the failure is in your task and you have attempts left at that spot: fix, commit, ar verify, ar next. If it lies outside your task: list it under \"Open items\".)"
     fi
-    act "fix what failed (at most three attempts at the same spot), commit, ar verify — or, for errors outside your task, list them under \"Open items\""
+    exit 0
   fi
-  if review_needed && [ ! -f "$note/reviewed" ]; then
-    act "review required ($( [ "$(class)" = risky ] && echo 'class risky' || echo "$(diff_lines) changed lines > 200")): ar review-prep, sub-agent reviewer, handle findings, ar review-done"
+  if review_needed && ! review_current; then
+    act "review required ($( [ "$(class)" = risky ] && echo 'class risky' || echo "$(diff_lines) changed lines > 200")$( [ -f "$note/reviewed" ] && echo '; the last review is outdated: more than 50 lines changed since, or history rewritten')): ar review-prep, sub-agent reviewer, handle findings, ar review-done"
   fi
 
   local push pr up ahead
@@ -260,18 +339,18 @@ cmd_next() {
     [ "$ahead" = 0 ] || act "deliver: git push ($ahead commit(s) not pushed; skill deliver)"
     if [ "$pr" = true ]; then
       if command -v gh >/dev/null 2>&1; then
-        gh pr view "$branch" --json number >/dev/null 2>&1 || act "deliver: open a pull request (skill deliver)"
+        ar_timeout 15 gh pr view "$branch" --json number >/dev/null 2>&1 || act "deliver: open a pull request (skill deliver) — or, if gh cannot reach GitHub, name it under \"Open items\""
       else
         say "warn: gh missing — cannot tell whether a pull request exists; name it under \"Open items\""
       fi
     fi
   fi
 
-  if [ "$v" = did-not-run ]; then
-    say "finish: End state: unverified"
-  else
-    say "finish: End state: done"
-  fi
+  case "$v" in
+    did-not-run) say "finish: End state: unverified" ;;
+    passes-baseline) say "finish: End state: done"; say "(check fails exactly as in the baseline: name those errors in the report, and make sure the error your task fixes is not among them)" ;;
+    *) say "finish: End state: done" ;;
+  esac
   cmd_report_warnings
   exit 0
 }
@@ -279,6 +358,7 @@ cmd_next() {
 cmd_report_warnings() {
   local d; d="$(deleted_tests)"
   [ -n "$d" ] && { say "warn: test files deleted since the start commit (only when ordered; name it in the report):"; printf '%s\n' "$d" | sed 's/^/  /'; }
+  [ -s "$note/foreign" ] && say "note: changed before the start and left alone: $(cut -f2 "$note/foreign" | tr '\n' ' ')"
   return 0
 }
 
@@ -300,7 +380,7 @@ cmd_report() {
   else
     say "Baseline: empty"
   fi
-  [ -f "$note/reviewed" ] && say "Review: carried out at $(cut -c1-12 "$note/reviewed")"
+  [ -f "$note/reviewed" ] && say "Review: carried out at $(cut -c1-12 "$note/reviewed")$(review_current || echo ' (outdated)')"
   cmd_report_warnings
 }
 
@@ -313,14 +393,21 @@ cmd_doctor() {
   if [ "$hp" = .githooks ] && [ -x .githooks/pre-push ]; then say "ok    git hooks (.githooks)"
   else say "FIX   git hooks not active — bash <agent-rules>/v3/install.sh $root --git-only"; bad=1; fi
   if [ -f "$cfg" ]; then
-    if jq -e . "$cfg" >/dev/null 2>&1; then say "ok    .agent-rules.json (rules_version $(cfgq '.rules_version // "?"'))"
-    else say "FIX   .agent-rules.json is not valid JSON"; bad=1; fi
-    [ -n "$check_cmd" ] && say "ok    check: $check_cmd" || { say "FIX   no check — end states stay \"unverified\"; ask the user for a fast check command"; bad=1; }
+    if [ $cfg_ok -eq 1 ]; then say "ok    .agent-rules.json (rules_version $(cfgq '.rules_version // "?"'))"
+    else say "FIX   .agent-rules.json is not valid JSON — hooks and ar ignore it until it is fixed"; bad=1; fi
+    if [ -n "$check_cmd" ]; then say "ok    check: $check_cmd"
+    else say "FIX   no check — end states stay \"unverified\"; ask the user for a fast check command"; bad=1; fi
   else
     say "FIX   .agent-rules.json missing — bash <agent-rules>/v3/install.sh $root"; bad=1
   fi
-  [ -z "$note" ] || [ ! -f "$note/start-commit" ] || say "ok    branch note for $branch"
+  if [ -n "$note" ] && [ -f "$note/start-commit" ]; then say "ok    branch note for $branch"; fi
   return $bad
+}
+
+cmd_accept_gates() {
+  need_note
+  gates_sig > "$note/gates"
+  echo "Current hooks and .agent-rules.json accepted for the branch note of \"$branch\"."
 }
 
 sub="${1:-next}"; [ $# -gt 0 ] && shift
@@ -333,6 +420,7 @@ case "$sub" in
   next|status) cmd_next ;;
   report) cmd_report ;;
   doctor) cmd_doctor ;;
-  -h|--help|help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' ;;
+  accept-gates) cmd_accept_gates ;;
+  -h|--help|help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) die "unknown command $sub (ar help)" ;;
 esac

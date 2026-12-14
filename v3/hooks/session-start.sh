@@ -19,6 +19,8 @@ mode="${1:-}"
 
 input="$(cat)"
 core="$here/../core/CORE.md"
+in_cwd="$(printf '%s' "$input" | sed -n 's/.*"cwd"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)"
+[ -n "$in_cwd" ] && [ -d "$in_cwd" ] && cd "$in_cwd" 2>/dev/null
 root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 
 # Read a field without jq (simple string fields only)
@@ -63,6 +65,9 @@ esac
 # Drift: installed copies that were edited by hand or are older than the agent-rules source.
 drift() {
   local m="$root/.claude/agent-rules/manifest" ver line sum f bad="" srcver
+  if [ -f "$root/.agent-rules.json" ] && command -v jq >/dev/null 2>&1 && ! jq -e . "$root/.agent-rules.json" >/dev/null 2>&1; then
+    printf 'agent-rules: .agent-rules.json is not valid JSON — the stop check and ar ignore it. Tell the user (ar doctor).\n'
+  fi
   [ -f "$m" ] || return 0
   ver="$(sed -n 's/^version //p' "$m" | head -1)"
   while IFS= read -r line; do
