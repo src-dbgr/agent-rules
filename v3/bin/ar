@@ -4,7 +4,7 @@
 # Scripts decide what can be checked; the agent judges. `ar` does the bookkeeping of core
 # steps 3–8 so the agent does not keep it in its head:
 #
-#   ar start [--class small|normal|risky] [--ui] [--perf] [--resume | --new]
+#   ar start [--class small|normal|risky] [--ui] [--perf] [--resume | --new] [--adopt]
 #                         branch note: start commit, class, baseline, pre-existing changes, gates
 #   ar check [--slice "<command>"]
 #                         run `check` (or a slice's command), verdict against the baseline
@@ -73,21 +73,26 @@ status_paths() {
     perl -0ne 'chomp; if ($skip) { $skip = 0; next } my $x = substr($_, 0, 1);
                print substr($_, 3), "\n"; $skip = 1 if $x eq "R" || $x eq "C";'
 }
-path_sig() { if [ -f "$1" ] || [ -L "$1" ]; then git hash-object -- "$1" 2>/dev/null || echo unreadable; elif [ -d "$1" ]; then echo dir; else echo deleted; fi; }
+# "sig<TAB>path" for each path on stdin: one `git hash-object` call for all files (fast with
+# thousands of untracked files); directories and missing paths get "dir" / "deleted".
+path_sigs() {
+  local list files hashes
+  list="$(mktemp)"; files="$(mktemp)"; hashes="$(mktemp)"
+  grep -v '^$' > "$list" || true
+  while IFS= read -r p; do if [ -f "$p" ] || [ -L "$p" ]; then printf '%s\n' "$p"; fi; done < "$list" > "$files"
+  [ -s "$files" ] && git hash-object --stdin-paths < "$files" > "$hashes" 2>/dev/null
+  awk -F'\t' -v hf="$hashes" -v ff="$files" 'BEGIN { while ((getline f < ff) > 0) { getline h < hf; sig[f] = h } }
+    { if ($0 in sig) print sig[$0] "\t" $0; else print (system("test -d \"" $0 "\"") == 0 ? "dir" : "deleted") "\t" $0 }' "$list"
+  rm -f "$list" "$files" "$hashes"
+}
 # Paths changed in the working tree that were not already changed, identically, at ar start
 # (the user's own uncommitted files are not the agent's to commit — core step 5).
 dirty_paths() {
-  local p
-  status_paths | while IFS= read -r p; do
-    [ -n "$p" ] || continue
-    grep -qxF "$(path_sig "$p")$TAB$p" "$note/foreign" 2>/dev/null || printf '%s\n' "$p"
-  done
+  status_paths | path_sigs | awk -F'\t' -v ff="$note/foreign" 'BEGIN { while ((getline l < ff) > 0) seen[l] = 1 }
+    !($0 in seen) { sub(/^[^\t]*\t/, ""); print }'
 }
 dirty() { [ -n "$(dirty_paths)" ]; }
-snapshot_foreign() {
-  local p
-  status_paths | while IFS= read -r p; do [ -n "$p" ] && printf '%s\t%s\n' "$(path_sig "$p")" "$p"; done > "$note/foreign"
-}
+snapshot_foreign() { status_paths | path_sigs > "$note/foreign"; }
 
 # --- gates: hooks and configuration the agent must not change (core, "Only when ordered") ----
 gates_sig() {
@@ -95,6 +100,11 @@ gates_sig() {
     printf 'hooksPath=%s\n' "$(git config --get core.hooksPath 2>/dev/null)"
     for f in .agent-rules.json .claude/agent-rules/manifest .githooks/pre-push .githooks/pre-commit; do
       printf '== %s\n' "$f"; cat "$f" 2>/dev/null
+    done
+    # every installed file the manifest lists, plus anything else under .claude/hooks/
+    { [ -f .claude/agent-rules/manifest ] && sed -n 's/^[0-9a-f]*  //p' .claude/agent-rules/manifest
+      ls .claude/hooks/* .claude/agent-rules/* 2>/dev/null; } | LC_ALL=C sort -u | while IFS= read -r f; do
+      printf '== %s\n' "$f"; [ -f "$f" ] && ar_sha256 < "$f"
     done
     for f in .claude/settings.json .claude/settings.local.json; do
       printf '== %s\n' "$f"; [ -f "$f" ] && { jq -S '{hooks, disableAllHooks}' "$f" 2>/dev/null || cat "$f"; }
@@ -109,12 +119,21 @@ entries() {
   local ui=false perf=false
   [ -n "$check_cmd" ] && printf 'check\tcheck\t%s\t-1\n' "$check_to"
   flag ui && ui=true; flag perf && perf=true
-  cfgq --argjson ui "$ui" --argjson perf "$perf" '
+  [ -f "$cfg" ] || return 0
+  jq -r --argjson ui "$ui" --argjson perf "$perf" '
     (.invariants // []) | to_entries[]
-    | select((.value.when // null) == null or ((.value.when | index("ui")) and $ui) or ((.value.when | index("perf")) and $perf))
-    | [("inv-" + (.value.name | gsub("[^A-Za-z0-9_.-]"; "_"))), (.value.name | gsub("[\t\n]"; " ")),
-       ((.value.timeout_s // 600) | tostring), (.key | tostring)] | @tsv'
+    | (.value.name // "invariant-\(.key)" | tostring) as $n
+    | (.value.when // null) as $w
+    | if (.value.cmd | type) != "string" then error("invariant \($n): cmd is not a string")
+      elif $w != null and ($w | type) != "array" then error("invariant \($n): when is not a list")
+      else . end
+    | select($w == null or (($w | index("ui")) and $ui) or (($w | index("perf")) and $perf))
+    | [("inv-" + ($n | gsub("[^A-Za-z0-9_.-]"; "_"))), ($n | gsub("[\t\n]"; " ")),
+       ((.value.timeout_s // 600) | tostring), (.key | tostring)] | @tsv' "$cfg"
 }
+# Fails loudly when .agent-rules.json cannot be read as intended (never "no invariants").
+entries_ok() { entries >/dev/null 2>"$note_err" || { cat "$note_err" >&2; return 1; }; }
+note_err="$(mktemp)"; trap 'rm -f "$note_err"' EXIT
 entry_cmd() {  # entry_cmd <index>
   if [ "$1" = -1 ]; then printf '%s' "$check_cmd"; else cfgq --argjson i "$1" '.invariants[$i].cmd'; fi
 }
@@ -160,11 +179,12 @@ merge_base() {  # start commit for a resumed task without a note: where the bran
 }
 
 cmd_start() {
-  local resume=0 new=0 cls="" ui=0 perf=0 key name to idx rc cmd
+  local resume=0 new=0 adopt=0 cls="" ui=0 perf=0 key name to idx rc cmd old_gates=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --resume) resume=1 ;;
       --new) new=1 ;;
+      --adopt) adopt=1 ;;
       --class) [ $# -ge 2 ] || die "start: --class needs small|normal|risky"; shift; cls="$1" ;;
       --ui) ui=1 ;;
       --perf) perf=1 ;;
@@ -173,6 +193,7 @@ cmd_start() {
   done
   case "$cls" in ""|small|normal|risky) ;; *) die "start: --class small|normal|risky" ;; esac
   [ $cfg_ok -eq 1 ] || die ".agent-rules.json is not valid JSON — the user must fix it (ar doctor)"
+  entries_ok || die "invariants in .agent-rules.json are malformed — the user must fix them (ar doctor)"
   [ -n "$branch" ] || die "detached HEAD: switch to a working branch first (git switch -c agent/<topic>)"
   has_head || die "the branch has no commit yet: make an initial commit first"
   if protected "$branch"; then
@@ -187,7 +208,12 @@ cmd_start() {
       echo "(--new makes the current tree the baseline; never use it to restart your own task)."
       exit 10
     fi
-    [ -n "$cls" ] && echo "$cls" > "$note/class"
+    # --resume may raise the class, never lower it (a lower class drops plan approval and review).
+    if [ -n "$cls" ]; then
+      lvl() { case "$1" in small) echo 1 ;; normal) echo 2 ;; risky) echo 3 ;; *) echo 2 ;; esac; }
+      if [ "$(lvl "$cls")" -ge "$(lvl "$(class)")" ]; then echo "$cls" > "$note/class"
+      else echo "Class stays $(class): --resume does not lower it (a lower class for a new task needs ar start --new)."; fi
+    fi
     [ $ui -eq 1 ] && { grep -qx ui "$note/flags" 2>/dev/null || echo ui >> "$note/flags"; }
     [ $perf -eq 1 ] && { grep -qx perf "$note/flags" 2>/dev/null || echo perf >> "$note/flags"; }
     if ! git cat-file -e "$(start_commit)^{commit}" 2>/dev/null; then
@@ -197,16 +223,19 @@ cmd_start() {
     echo "Resuming: branch note of \"$branch\" kept (start commit $(start_commit | cut -c1-12), class $(class))."
     exit 0
   fi
+  # --new keeps the gate signature of the old note: a changed hook or config stays visible.
+  [ -f "$note/gates" ] && old_gates="$(cat "$note/gates")"
   rm -rf "$note"; mkdir -p "$note/baseline" || die "cannot write $note (baseline counts as empty)"
   if [ $resume -eq 1 ]; then merge_base > "$note/start-commit"; else git rev-parse HEAD > "$note/start-commit"; fi
   echo "${cls:-normal}" > "$note/class"
   : > "$note/flags"; [ $ui -eq 1 ] && echo ui >> "$note/flags"; [ $perf -eq 1 ] && echo perf >> "$note/flags"
   : > "$note/baseline.txt"
-  snapshot_foreign
-  gates_sig > "$note/gates"
-  if [ $resume -eq 1 ] || [ -s "$note/foreign" ]; then
+  if [ $adopt -eq 1 ]; then : > "$note/foreign"; else snapshot_foreign; fi
+  if [ -n "$old_gates" ]; then printf '%s\n' "$old_gates" > "$note/gates"; else gates_sig > "$note/gates"; fi
+  if [ $resume -eq 1 ] || [ -s "$note/foreign" ] || { [ $adopt -eq 1 ] && [ -n "$(status_paths)" ]; }; then
     echo "Branch note created (start commit $(start_commit | cut -c1-12)); baseline stays empty ($([ $resume -eq 1 ] && echo 'resuming without a note' || echo 'working tree not clean')): only exit 0 counts as passing."
-    [ -s "$note/foreign" ] && echo "Already changed before the start (not yours to commit): $(cut -f2 "$note/foreign" | tr '\n' ' ')"
+    [ -s "$note/foreign" ] && echo "Already changed before the start, treated as the user's (not yours to commit): $(cut -f2 "$note/foreign" | tr '\n' ' ')"
+    [ -s "$note/foreign" ] && echo "If these are your own changes from this task, run: ar start --new --adopt"
     exit 0
   fi
   while IFS="$TAB" read -r key name to idx; do
@@ -236,6 +265,7 @@ cmd_check() {
 
 cmd_verify() {
   need_note
+  entries_ok || die "invariants in .agent-rules.json are malformed — the user must fix them (ar doctor)"
   local key name to idx res=passes h
   h="$(tree_hash)"
   rank() { case "$1" in failed) echo 3 ;; did-not-run) echo 2 ;; passes-baseline) echo 1 ;; *) echo 0 ;; esac; }
@@ -247,7 +277,7 @@ cmd_verify() {
     worst "$LAST_VERDICT"
   done < <(entries)
   if [ "$res" = failed ]; then echo "$h" >> "$note/verify-fails"; else rm -f "$note/verify-fails"; fi
-  printf '%s\t%s\n' "$h" "$res" > "$note/verify"
+  printf '%s\t%s\t%s\n' "$h" "$res" "$(gates_sig)" > "$note/verify"
   echo "verify: $res"
   [ "$res" = failed ] && return 1 || return 0
 }
@@ -285,11 +315,12 @@ wait_user() { say "finish: End state: $1"; [ -n "${2:-}" ] && say "$2"; exit 20;
 
 cmd_next() {
   [ $cfg_ok -eq 1 ] || wait_user "not done" ".agent-rules.json is not valid JSON; the user must fix it (ar doctor). Name it under \"Open items\"."
+  entries_ok 2>/dev/null || wait_user "not done" "invariants in .agent-rules.json are malformed (ar doctor); the user must fix them. Name it under \"Open items\"."
   [ -n "$branch" ] || act "detached HEAD — switch to a working branch (git switch -c agent/<topic>)"
   has_head || act "the branch has no commit yet — make an initial commit"
   if [ -z "$note" ] || [ ! -f "$note/start-commit" ]; then
     if protected "$branch" && [ -n "$(status_paths)" ]; then
-      act "you have changes on protected branch \"$branch\": git switch -c agent/<topic> (changes move along), then ar start"
+      act "you have changes on protected branch \"$branch\": git switch -c agent/<topic> (changes move along), then ar start — with --adopt if those changes are your own work on this task"
     fi
     act "ar start --class <small|normal|risky> [--ui] [--perf] — or, if the task needs no file change, finish with End state: done"
   fi
@@ -314,7 +345,7 @@ cmd_next() {
 
   local h v fails
   h="$(tree_hash)"
-  v="$(awk -F'\t' -v h="$h" '$1==h {print $2}' "$note/verify" 2>/dev/null)"
+  v="$(awk -F'\t' -v h="$h" -v g="$(gates_sig)" '$1==h && $3==g {print $2}' "$note/verify" 2>/dev/null)"
   [ -n "$v" ] || act "ar verify (no result for the current tree)"
   if [ "$v" = failed ]; then
     fails="$(wc -l < "$note/verify-fails" 2>/dev/null | tr -d ' ')"
@@ -358,7 +389,12 @@ cmd_next() {
 cmd_report_warnings() {
   local d; d="$(deleted_tests)"
   [ -n "$d" ] && { say "warn: test files deleted since the start commit (only when ordered; name it in the report):"; printf '%s\n' "$d" | sed 's/^/  /'; }
-  [ -s "$note/foreign" ] && say "note: changed before the start and left alone: $(cut -f2 "$note/foreign" | tr '\n' ' ')"
+  if [ -s "$note/foreign" ]; then
+    local committed
+    committed="$(cut -f2 "$note/foreign" | grep -xF -f <(git diff --name-only "$(start_commit)" HEAD 2>/dev/null) 2>/dev/null || true)"
+    [ -n "$committed" ] && say "warn: files that were changed before the start (the user's) were committed: $(printf '%s' "$committed" | tr '\n' ' ') — name it in the report"
+    say "note: changed before the start and left alone: $(cut -f2 "$note/foreign" | tr '\n' ' ')"
+  fi
   return 0
 }
 
@@ -393,7 +429,8 @@ cmd_doctor() {
   if [ "$hp" = .githooks ] && [ -x .githooks/pre-push ]; then say "ok    git hooks (.githooks)"
   else say "FIX   git hooks not active — bash <agent-rules>/v3/install.sh $root --git-only"; bad=1; fi
   if [ -f "$cfg" ]; then
-    if [ $cfg_ok -eq 1 ]; then say "ok    .agent-rules.json (rules_version $(cfgq '.rules_version // "?"'))"
+    if [ $cfg_ok -eq 1 ] && ! entries >/dev/null 2>"$note_err"; then say "FIX   invariants malformed: $(cat "$note_err")"; bad=1
+    elif [ $cfg_ok -eq 1 ]; then say "ok    .agent-rules.json (rules_version $(cfgq '.rules_version // "?"'))"
     else say "FIX   .agent-rules.json is not valid JSON — hooks and ar ignore it until it is fixed"; bad=1; fi
     if [ -n "$check_cmd" ]; then say "ok    check: $check_cmd"
     else say "FIX   no check — end states stay \"unverified\"; ask the user for a fast check command"; bad=1; fi

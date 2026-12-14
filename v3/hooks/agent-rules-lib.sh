@@ -85,9 +85,13 @@ ar_norm() {
   perl -pe 's/\e\[[0-9;]*[A-Za-z]//g; s/\b\d[\d.]*\s*m?s\b//g; s/[ \t\r]+$//' "$1" | grep -v '^$'
 }
 ar_new_lines() {  # ar_new_lines <out> <baseline>
+  # Multisets: a line printed more often than in the baseline is new (three "not ok" where the
+  # baseline had one); a line printed less often is not.
   local b; b="$(mktemp)"
-  ar_norm "$2" | LC_ALL=C sort -u > "$b"
-  ar_norm "$1" | LC_ALL=C sort -u | LC_ALL=C comm -23 - "$b"
+  ar_norm "$2" > "$b"
+  ar_norm "$1" | perl -e 'my %base; open my $fh, "<", $ARGV[0] or die; while (<$fh>) { $base{$_}++ } close $fh;
+    my %cur; my @order; while (<STDIN>) { push @order, $_ unless $cur{$_}++ }
+    for (@order) { print if $cur{$_} > ($base{$_} // 0) }' "$b"
   rm -f "$b"
 }
 

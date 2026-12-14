@@ -121,6 +121,8 @@ gate_write() {  # gate_write <segment> <tokens...>
     r="${r#*>}"; r="${r#>}"; r="${r#|}"; r="${r#"${r%%[![:space:]]*}"}"; r="${r#[\"\']}"; r="${r%[\"\']}"
     [ -n "$r" ] && is_gate "$r" && block "Writing to an installed gate ($r) only when ordered; the user does it."
   done < <(printf '%s\n' "$seg" | grep -oE '[0-9&]?>[>|]?[[:space:]]*[^[:space:];&|<>]+' || true)
+  # `ar accept-gates` is the user's confirmation, whatever runs it (bash ar …, $A …, path/ar …)
+  for ((j=0; j<n; j++)); do [ "${w[$j]}" = accept-gates ] && block "ar accept-gates confirms a change of the gates; only the user runs it."; done
   while [ $i -lt $n ]; do case "${w[$i]}" in *=*|sudo|command|exec|env|time|nice) i=$((i+1)) ;; *) break ;; esac; done
   [ $i -lt $n ] || return 1
   case "${w[$i]##*/}" in
@@ -134,6 +136,12 @@ gate_write() {  # gate_write <segment> <tokens...>
       is_gate "${w[$((n-1))]}" && block "Overwriting an installed gate (${w[$((n-1))]}) only when ordered; the user does it." ;;
     mv|rm|rmdir|ln|chmod|chown|truncate|tee|unlink|touch|shred)
       for ((j=i+1; j<n; j++)); do is_gate "${w[$j]}" && block "Changing an installed gate (${w[$j]}) only when ordered; the user does it."; done ;;
+    find)
+      local destructive=0
+      for ((j=i+1; j<n; j++)); do case "${w[$j]}" in -delete|-exec|-execdir|-ok) destructive=1 ;; esac; done
+      if [ $destructive -eq 1 ]; then
+        for ((j=i+1; j<n; j++)); do is_gate "${w[$j]}" && block "find -delete/-exec on an installed gate (${w[$j]}) only when ordered; the user does it."; done
+      fi ;;
     dd)
       for ((j=i+1; j<n; j++)); do case "${w[$j]}" in of=*) is_gate "${w[$j]#of=}" && block "Writing to an installed gate (${w[$j]#of=}) only when ordered; the user does it." ;; esac; done ;;
     ar)
@@ -207,7 +215,7 @@ check_segment() {
   esac
 
   case "$sub" in
-    checkout|restore|rm|mv|apply|update-index)
+    checkout|restore|rm|mv|apply|update-index|stash)
       for x in ${a[@]+"${a[@]}"}; do
         is_gate "$x" && block "git $sub on an installed gate ($x) only when ordered; the user does it."
       done ;;

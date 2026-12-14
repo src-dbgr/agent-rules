@@ -31,8 +31,9 @@ if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then
 fi
 
 if command -v jq >/dev/null 2>&1; then
-  path="$(printf '%s' "$input" | jq -r '.tool_input.file_path // .tool_input.notebook_path // ""')"
-  cwd="$(printf '%s' "$input" | jq -r '.cwd // ""')"
+  path="$(printf '%s' "$input" | jq -r '.tool_input.file_path // .tool_input.notebook_path // ""')" ||
+    block "hook input is not readable JSON."
+  cwd="$(printf '%s' "$input" | jq -r '.cwd // ""')" || cwd=""
 else
   # Without jq: judge the raw text (more false alarms, never less protection)
   path="$input"; cwd=""
@@ -46,10 +47,17 @@ d="$(dirname "$abs")"
 while [ ! -d "$d" ] && [ "$d" != "/" ]; do d="$(dirname "$d")"; done
 top="$(git -C "$d" rev-parse --show-toplevel 2>/dev/null || true)"
 dabs="$(cd "$d" && pwd -P)${abs#"$d"}"
+# A symlink is judged by what it points to (a link to .claude/settings.json is that file).
+if [ -L "$dabs" ]; then
+  dabs="$(perl -MCwd -e 'my $p = Cwd::abs_path($ARGV[0]); print defined $p ? $p : ""' "$dabs")"
+  [ -n "$dabs" ] || block "$path is a symlink whose target cannot be resolved."
+  top="$(git -C "$(dirname "$dabs")" rev-parse --show-toplevel 2>/dev/null || true)"
+fi
 if [ -n "$top" ]; then top="$(cd "$top" && pwd -P)"; rel="${dabs#"$top"/}"; else rel="$dabs"; fi
 lrel="$(printf '/%s' "$rel" | tr '[:upper:]' '[:lower:]')"
 # Collapse "/./" and "dir/../" so the pattern sees the real target.
-lrel="$(printf '%s' "$lrel" | perl -pe '1 while s{/\./}{/}; 1 while s{/[^/]+/\.\./}{/};')"
+lrel="$(printf '%s' "$lrel" | perl -pe '1 while s{/\./}{/}; 1 while s{/[^/]+/\.\./}{/};')" || block "cannot normalise $path."
+[ -n "$lrel" ] || block "cannot normalise $path."
 
 case "$lrel" in
   */.githooks/*|*/.githooks) block "$rel is an installed git hook." ;;
@@ -61,6 +69,7 @@ case "$lrel" in
   */.git/agent-rules/*) block "$rel is workflow state written by ar and the hooks." ;;
   */.claude/settings.json|*/.claude/settings.local.json)
     command -v jq >/dev/null 2>&1 || block "cannot inspect an edit of $rel without jq."
+    perl -MJSON::PP -e 1 2>/dev/null || block "cannot inspect an edit of $rel: perl module JSON::PP missing."
     # Apply the edit to a copy and compare the hook-related keys before and after.
     if ! AR_INPUT="$input" AR_FILE="$dabs" perl -MJSON::PP -e '
       my $in = JSON::PP->new->utf8->decode($ENV{AR_INPUT});

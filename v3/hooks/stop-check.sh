@@ -91,6 +91,7 @@ claim_check() {
 }
 
 [ -f "$cfg" ] || claim_check
+jq -e . "$cfg" >/dev/null 2>&1 || { log ".agent-rules.json is not valid JSON"; claim_check; }
 check="$(jq -r '.check // empty' "$cfg")"
 [ -n "$check" ] || claim_check
 timeout_s="$(jq -r '.check_timeout_s // 300' "$cfg")"
