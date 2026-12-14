@@ -34,9 +34,14 @@ if command -v jq >/dev/null 2>&1; then
   path="$(printf '%s' "$input" | jq -r '.tool_input.file_path // .tool_input.notebook_path // ""')" ||
     block "hook input is not readable JSON."
   cwd="$(printf '%s' "$input" | jq -r '.cwd // ""')" || cwd=""
+elif command -v perl >/dev/null 2>&1; then
+  # Without jq: perl's JSON::PP reads the same fields
+  rd() { printf '%s' "$input" | perl -MJSON::PP -e 'local $/; my $j = JSON::PP->new->decode(scalar <STDIN>); my $t = $j->{tool_input} || {};
+    my $v = $ARGV[0] eq "cwd" ? $j->{cwd} : ($t->{file_path} // $t->{notebook_path}); print defined $v && !ref $v ? $v : ""' "$1" 2>/dev/null; }
+  path="$(rd path)" || block "hook input is not readable JSON."
+  cwd="$(rd cwd)" || cwd=""
 else
-  # Without jq: judge the raw text (more false alarms, never less protection)
-  path="$input"; cwd=""
+  block "neither jq nor perl found: file writes cannot be checked (ar doctor)."
 fi
 [ -n "$path" ] || exit 0
 

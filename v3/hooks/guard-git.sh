@@ -112,6 +112,13 @@ is_gate() {  # is_gate <path token>
   local p; p="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -e 's#^\./##' -e 's#/\./#/#g')"
   [[ "$p" =~ $GATE_RE ]]
 }
+# A path is a gate as written or, if relative, below the directory the command runs in
+# (cd .git/agent-rules/branch/x && echo … > gates).
+gate_at() {
+  is_gate "$1" && return 0
+  case "$1" in /*|"") return 1 ;; esac
+  [ -n "${wd:-}" ] && is_gate "$wd/$1"
+}
 gate_write() {  # gate_write <segment> <tokens...>
   local seg="$1"; shift
   local -a w=("$@")
@@ -126,10 +133,13 @@ gate_write() {  # gate_write <segment> <tokens...>
   fi
   while IFS= read -r r; do
     r="${r#*>}"; r="${r#>}"; r="${r#|}"; r="${r#"${r%%[![:space:]]*}"}"; r="${r//[\"\']/}"
-    [ -n "$r" ] && is_gate "$r" && block "Writing to an installed gate ($r) only when ordered; the user does it."
+    [ -n "$r" ] && gate_at "$r" && block "Writing to an installed gate ($r) only when ordered; the user does it."
   done < <(printf '%s\n' "$scan" | grep -oE '[0-9&]?>[>|]?[[:space:]]*[^[:space:];&|<>]+' || true)
   # `ar accept-gates` is the user's confirmation, whatever runs it (bash ar …, $A …, path/ar …)
-  for ((j=0; j<n; j++)); do [ "${w[$j]}" = accept-gates ] && block "ar accept-gates confirms a change of the gates; only the user runs it."; done
+  # (searching for the word is fine: grep -r accept-gates)
+  case "${w[0]##*/}" in grep|egrep|fgrep|rg|ag|ack) ;; *)
+    for ((j=0; j<n; j++)); do [ "${w[$j]}" = accept-gates ] && block "ar accept-gates confirms a change of the gates; only the user runs it."; done ;;
+  esac
   while [ $i -lt $n ]; do case "${w[$i]}" in *=*|sudo|command|exec|env|time|nice) i=$((i+1)) ;; *) break ;; esac; done
   [ $i -lt $n ] || return 1
   case "${w[$i]##*/}" in
@@ -137,20 +147,20 @@ gate_write() {  # gate_write <segment> <tokens...>
       local inplace=0
       for ((j=i+1; j<n; j++)); do case "${w[$j]}" in -i*|--in-place*|-pi*|-*i) inplace=1 ;; esac; done
       if [ $inplace -eq 1 ]; then
-        for ((j=i+1; j<n; j++)); do is_gate "${w[$j]}" && block "In-place edit of an installed gate (${w[$j]}) only when ordered; the user does it."; done
+        for ((j=i+1; j<n; j++)); do gate_at "${w[$j]}" && block "In-place edit of an installed gate (${w[$j]}) only when ordered; the user does it."; done
       fi ;;
     cp|install|rsync)
-      is_gate "${w[$((n-1))]}" && block "Overwriting an installed gate (${w[$((n-1))]}) only when ordered; the user does it." ;;
+      gate_at "${w[$((n-1))]}" && block "Overwriting an installed gate (${w[$((n-1))]}) only when ordered; the user does it." ;;
     mv|rm|rmdir|ln|chmod|chown|truncate|tee|unlink|touch|shred)
-      for ((j=i+1; j<n; j++)); do is_gate "${w[$j]}" && block "Changing an installed gate (${w[$j]}) only when ordered; the user does it."; done ;;
+      for ((j=i+1; j<n; j++)); do gate_at "${w[$j]}" && block "Changing an installed gate (${w[$j]}) only when ordered; the user does it."; done ;;
     find)
       local destructive=0
       for ((j=i+1; j<n; j++)); do case "${w[$j]}" in -delete|-exec|-execdir|-ok) destructive=1 ;; esac; done
       if [ $destructive -eq 1 ]; then
-        for ((j=i+1; j<n; j++)); do is_gate "${w[$j]}" && block "find -delete/-exec on an installed gate (${w[$j]}) only when ordered; the user does it."; done
+        for ((j=i+1; j<n; j++)); do gate_at "${w[$j]}" && block "find -delete/-exec on an installed gate (${w[$j]}) only when ordered; the user does it."; done
       fi ;;
     dd)
-      for ((j=i+1; j<n; j++)); do case "${w[$j]}" in of=*) is_gate "${w[$j]#of=}" && block "Writing to an installed gate (${w[$j]#of=}) only when ordered; the user does it." ;; esac; done ;;
+      for ((j=i+1; j<n; j++)); do case "${w[$j]}" in of=*) gate_at "${w[$j]#of=}" && block "Writing to an installed gate (${w[$j]#of=}) only when ordered; the user does it." ;; esac; done ;;
     ar)
       [ "${w[$((i+1))]:-}" = accept-gates ] && block "ar accept-gates confirms a change of the gates; only the user runs it." ;;
   esac

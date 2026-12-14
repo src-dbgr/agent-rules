@@ -77,6 +77,9 @@ if [ -n "$current" ] && [ "$current" != ".githooks" ] && [ $force -eq 0 ]; then
 fi
 gitdir="$(git -C "$target" rev-parse --git-common-dir)"
 case "$gitdir" in /*) ;; *) gitdir="$target/$gitdir" ;; esac
+# The user runs install.sh: the gates it installs count as accepted for new branch notes
+# (ar keeps the accepted states in .git/agent-rules/gates; notes that exist keep theirs).
+rm -f "$gitdir/agent-rules/gates"
 for h in pre-push pre-commit; do
   if [ -z "$current" ] && [ -x "$gitdir/hooks/$h" ] && [ $force -eq 0 ]; then
     die "$gitdir/hooks/$h exists and would be disabled by core.hooksPath. Force with --force or chain it first."

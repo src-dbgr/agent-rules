@@ -73,17 +73,17 @@ status_paths() {
     perl -0ne 'chomp; if ($skip) { $skip = 0; next } my $x = substr($_, 0, 1);
                print substr($_, 3), "\n"; $skip = 1 if $x eq "R" || $x eq "C";'
 }
-# "sig<TAB>path" for each path on stdin: one `git hash-object` call for all files (fast with
-# thousands of untracked files); directories and missing paths get "dir" / "deleted".
+# "sig<TAB>path" for each path on stdin (fast with thousands of untracked files): SHA-256 of a
+# file's content, "l:"+SHA-256 of a symlink's target, "dir", "deleted" or "unreadable".
 path_sigs() {
-  local list files hashes
-  list="$(mktemp)"; files="$(mktemp)"; hashes="$(mktemp)"
-  grep -v '^$' > "$list" || true
-  while IFS= read -r p; do if [ -f "$p" ] || [ -L "$p" ]; then printf '%s\n' "$p"; fi; done < "$list" > "$files"
-  [ -s "$files" ] && git hash-object --stdin-paths < "$files" > "$hashes" 2>/dev/null
-  awk -F'\t' -v hf="$hashes" -v ff="$files" 'BEGIN { while ((getline f < ff) > 0) { getline h < hf; sig[f] = h } }
-    { if ($0 in sig) print sig[$0] "\t" $0; else print (system("test -d \"" $0 "\"") == 0 ? "dir" : "deleted") "\t" $0 }' "$list"
-  rm -f "$list" "$files" "$hashes"
+  # One perl process, no shell evaluation of file names, no state shared between paths.
+  perl -MDigest::SHA -ne 'chomp; next if $_ eq ""; my $p = $_; my $s;
+    if (-l $p) { my $t = readlink $p; $s = defined $t ? "l:" . Digest::SHA::sha256_hex($t) : "unreadable" }
+    elsif (-d $p) { $s = "dir" }
+    elsif (-f $p) { my $d = Digest::SHA->new(256); $s = (eval { $d->addfile($p); 1 } ? $d->hexdigest : "unreadable") }
+    elsif (-e $p) { $s = "unreadable" }
+    else { $s = "deleted" }
+    print "$s\t$p\n";'
 }
 # Paths changed in the working tree that were not already changed, identically, at ar start
 # (the user's own uncommitted files are not the agent's to commit — core step 5).
@@ -101,13 +101,14 @@ gates_sig() {
     for f in .agent-rules.json .claude/agent-rules/manifest .githooks/pre-push .githooks/pre-commit; do
       printf '== %s\n' "$f"; cat "$f" 2>/dev/null
     done
-    # every installed file the manifest lists, plus anything else under .claude/hooks/
+    # every installed file the manifest lists, plus everything under .claude/hooks/,
+    # .claude/agent-rules/ and .githooks/ (subfolders and dotfiles too): content and file mode
     { [ -f .claude/agent-rules/manifest ] && sed -n 's/^[0-9a-f]*  //p' .claude/agent-rules/manifest
-      ls .claude/hooks/* .claude/agent-rules/* 2>/dev/null; } | LC_ALL=C sort -u | while IFS= read -r f; do
-      printf '== %s\n' "$f"; [ -f "$f" ] && ar_sha256 < "$f"
-    done
+      find .claude/hooks .claude/agent-rules .githooks \( -type f -o -type l \) -print 2>/dev/null; } |
+      LC_ALL=C sort -u | path_sigs | perl -ne 'chomp; my ($s, $p) = split /\t/, $_, 2;
+        my @st = lstat $p; printf "== %s %s %o\n", $p, $s, @st ? $st[2] & 0777 : 0;'
     for f in .claude/settings.json .claude/settings.local.json; do
-      printf '== %s\n' "$f"; [ -f "$f" ] && { jq -S '{hooks, disableAllHooks}' "$f" 2>/dev/null || cat "$f"; }
+      printf '== %s\n' "$f"; [ -f "$f" ] && { jq -S '{hooks, disableAllHooks, allowManagedHooksOnly}' "$f" 2>/dev/null || cat "$f"; }
     done
   } | ar_sha256
 }
@@ -121,11 +122,18 @@ entries() {
   flag ui && ui=true; flag perf && perf=true
   [ -f "$cfg" ] || return 0
   jq -r --argjson ui "$ui" --argjson perf "$perf" '
-    (.invariants // []) | to_entries[]
-    | (.value.name // "invariant-\(.key)" | tostring) as $n
+    (.invariants // [])
+    | if type != "array" then error("invariants is not a list") else . end
+    | (to_entries | map(.value.name // "invariant-\(.key)" | tostring | gsub("[^A-Za-z0-9_.-]"; "_")) | group_by(.) | map(select(length > 1) | .[0])) as $dup
+    | if ($dup | length) > 0 then error("invariant names occur twice: \($dup | join(", "))") else . end
+    | to_entries[]
+    | if (.value | type) != "object" then error("invariant \(.key) is not an object") else . end
+    | (.value.name // "invariant-\(.key)") as $n
     | (.value.when // null) as $w
-    | if (.value.cmd | type) != "string" then error("invariant \($n): cmd is not a string")
-      elif $w != null and ($w | type) != "array" then error("invariant \($n): when is not a list")
+    | if ($n | type) != "string" or ($n | test("^\\s*$")) then error("invariant \(.key): name is empty or not a string")
+      elif (.value.cmd | type) != "string" or (.value.cmd | test("^\\s*$")) then error("invariant \($n): cmd is empty or not a string")
+      elif $w != null and (($w | type) != "array" or any($w[]; . != "ui" and . != "perf")) then error("invariant \($n): when must be a list of \"ui\" and \"perf\"")
+      elif .value.timeout_s != null and (.value.timeout_s | type) != "number" then error("invariant \($n): timeout_s is not a number")
       else . end
     | select($w == null or (($w | index("ui")) and $ui) or (($w | index("perf")) and $perf))
     | [("inv-" + ($n | gsub("[^A-Za-z0-9_.-]"; "_"))), ($n | gsub("[\t\n]"; " ")),
@@ -178,6 +186,42 @@ merge_base() {  # start commit for a resumed task without a note: where the bran
   git rev-parse HEAD
 }
 
+# Gate signatures the user accepted, one per line, for the whole repository: a new note (other
+# branch, renamed branch) starts from an accepted state, so switching branches accepts nothing.
+ar_home="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/agent-rules"
+repo_gates="$ar_home/gates"
+lvl() { case "$1" in small) echo 1 ;; normal) echo 2 ;; risky) echo 3 ;; *) echo 2 ;; esac; }
+reachable_from_protected() {  # the commit is already part of a protected branch (work merged)
+  local b
+  for b in $(git for-each-ref --format='%(refname:short)' refs/heads 2>/dev/null); do
+    protected "$b" && git merge-base --is-ancestor "$1" "$b" 2>/dev/null && return 0
+  done
+  return 1
+}
+# Notes of the same work under another name (renamed branch, git switch -c from it): their
+# class and flags carry over, so a new note cannot drop plan approval or review.
+# Prints "class<TAB>flags<TAB>branch<TAB>dir" for each; dir is set for a note whose branch is
+# gone: it is handed over to the new note once (then removed), not to every later branch.
+lineage_notes() {  # lineage_notes <start commit of the new note>
+  local d b tip st head
+  [ -d "$ar_home/branch" ] || return 0
+  find "$ar_home/branch" -name start-commit -type f 2>/dev/null | while IFS= read -r f; do
+    d="${f%/start-commit}"; b="${d#"$ar_home/branch/"}"
+    [ "$d" = "$note" ] && continue
+    st="$(cat "$f")"; head="$(cat "$d/head" 2>/dev/null)"
+    if git show-ref --verify -q "refs/heads/$b"; then
+      tip="$(git rev-parse "refs/heads/$b")"
+      [ "$tip" != "$st" ] && git merge-base --is-ancestor "$tip" HEAD 2>/dev/null && ! reachable_from_protected "$tip" || continue
+    else
+      { [ "$st" = "$1" ] || { [ -n "$head" ] && [ "$head" != "$st" ] && git merge-base --is-ancestor "$head" HEAD 2>/dev/null; }; } || continue
+      [ -n "$head" ] && [ "$head" != "$st" ] && reachable_from_protected "$head" && continue
+    fi
+    # "-" for an empty field: read with IFS=<TAB> merges empty fields
+    printf '%s\t%s\t%s\t%s\n' "$(cat "$d/class" 2>/dev/null || echo normal)" "$(tr '\n' ',' < "$d/flags" 2>/dev/null)-" "$b" \
+      "$(git show-ref --verify -q "refs/heads/$b" && echo - || echo "$d")"
+  done
+}
+
 cmd_start() {
   local resume=0 new=0 adopt=0 cls="" ui=0 perf=0 key name to idx rc cmd old_gates=""
   while [ $# -gt 0 ]; do
@@ -210,7 +254,6 @@ cmd_start() {
     fi
     # --resume may raise the class, never lower it (a lower class drops plan approval and review).
     if [ -n "$cls" ]; then
-      lvl() { case "$1" in small) echo 1 ;; normal) echo 2 ;; risky) echo 3 ;; *) echo 2 ;; esac; }
       if [ "$(lvl "$cls")" -ge "$(lvl "$(class)")" ]; then echo "$cls" > "$note/class"
       else echo "Class stays $(class): --resume does not lower it (a lower class for a new task needs ar start --new)."; fi
     fi
@@ -224,14 +267,42 @@ cmd_start() {
     exit 0
   fi
   # --new keeps the gate signature of the old note: a changed hook or config stays visible.
+  # It keeps the class too, unless the old work is already merged into a protected branch.
+  local old_class="" old_flags="" inherit="" ln_class ln_flags ln_branch ln_dir st
   [ -f "$note/gates" ] && old_gates="$(cat "$note/gates")"
+  if [ -f "$note/start-commit" ] && { [ "$(git rev-parse HEAD)" = "$(start_commit)" ] || ! reachable_from_protected HEAD; }; then
+    old_class="$(class)"; old_flags="$(tr '\n' ' ' < "$note/flags" 2>/dev/null)"
+  fi
+  if [ $resume -eq 1 ]; then st="$(merge_base)"; else st="$(git rev-parse HEAD)"; fi
+  local handed=""
+  while IFS="$TAB" read -r ln_class ln_flags ln_branch ln_dir; do
+    [ -n "$ln_class" ] || continue
+    [ "$ln_dir" != - ] && handed="$handed$ln_dir$TAB"
+    ln_flags="$(printf '%s' "${ln_flags%-}" | tr ',' ' ')"
+    [ "$(lvl "$ln_class")" -gt "$(lvl "$old_class")" ] && old_class="$ln_class"
+    old_flags="$old_flags $ln_flags"; inherit="$inherit $ln_branch"
+  done < <(lineage_notes "$st")
   rm -rf "$note"; mkdir -p "$note/baseline" || die "cannot write $note (baseline counts as empty)"
-  if [ $resume -eq 1 ]; then merge_base > "$note/start-commit"; else git rev-parse HEAD > "$note/start-commit"; fi
-  echo "${cls:-normal}" > "$note/class"
+  echo "$st" > "$note/start-commit"; echo "$st" > "$note/head"
+  cls="${cls:-normal}"
+  if [ -n "$old_class" ] && [ "$(lvl "$old_class")" -gt "$(lvl "$cls")" ]; then
+    echo "Class stays $old_class (same work as before${inherit:+: note of$inherit}); a lower class would drop plan approval and review."
+    cls="$old_class"
+  fi
+  echo "$cls" > "$note/class"
+  printf '%s' "$handed" | tr '\t' '\n' | while IFS= read -r d; do [ -n "$d" ] && rm -rf "$d"; done
   : > "$note/flags"; [ $ui -eq 1 ] && echo ui >> "$note/flags"; [ $perf -eq 1 ] && echo perf >> "$note/flags"
+  for f in $old_flags; do grep -qx "$f" "$note/flags" || echo "$f" >> "$note/flags"; done
   : > "$note/baseline.txt"
   if [ $adopt -eq 1 ]; then : > "$note/foreign"; else snapshot_foreign; fi
-  if [ -n "$old_gates" ]; then printf '%s\n' "$old_gates" > "$note/gates"; else gates_sig > "$note/gates"; fi
+  # A new note takes the current gates only if they were accepted before (or none ever were).
+  local cur; cur="$(gates_sig)"
+  if [ -n "$old_gates" ]; then printf '%s\n' "$old_gates" > "$note/gates"
+  elif [ ! -s "$repo_gates" ]; then printf '%s\n' "$cur" > "$note/gates"; printf '%s\n' "$cur" > "$repo_gates"
+  elif grep -qxF "$cur" "$repo_gates"; then printf '%s\n' "$cur" > "$note/gates"
+  else tail -n 1 "$repo_gates" > "$note/gates"
+    echo "Hooks, git hook settings or .agent-rules.json differ from every state accepted so far: ar next waits for the user (ar accept-gates)."
+  fi
   if [ $resume -eq 1 ] || [ -s "$note/foreign" ] || { [ $adopt -eq 1 ] && [ -n "$(status_paths)" ]; }; then
     echo "Branch note created (start commit $(start_commit | cut -c1-12)); baseline stays empty ($([ $resume -eq 1 ] && echo 'resuming without a note' || echo 'working tree not clean')): only exit 0 counts as passing."
     [ -s "$note/foreign" ] && echo "Already changed before the start, treated as the user's (not yours to commit): $(cut -f2 "$note/foreign" | tr '\n' ' ')"
@@ -393,7 +464,9 @@ cmd_report_warnings() {
     local committed
     committed="$(cut -f2 "$note/foreign" | grep -xF -f <(git diff --name-only "$(start_commit)" HEAD 2>/dev/null) 2>/dev/null || true)"
     [ -n "$committed" ] && say "warn: files that were changed before the start (the user's) were committed: $(printf '%s' "$committed" | tr '\n' ' ') — name it in the report"
-    say "note: changed before the start and left alone: $(cut -f2 "$note/foreign" | tr '\n' ' ')"
+    local alone; alone="$(cut -f2 "$note/foreign" | grep -vxF -f <(printf '%s\n' "$committed") 2>/dev/null || true)"
+    [ -z "$committed" ] && alone="$(cut -f2 "$note/foreign")"
+    [ -n "$alone" ] && say "note: changed before the start and left alone: $(printf '%s' "$alone" | tr '\n' ' ')"
   fi
   return 0
 }
@@ -443,11 +516,22 @@ cmd_doctor() {
 
 cmd_accept_gates() {
   need_note
-  gates_sig > "$note/gates"
-  echo "Current hooks and .agent-rules.json accepted for the branch note of \"$branch\"."
+  # Only a person at a terminal confirms: the code is shown on and read from /dev/tty, which an
+  # agent's shell does not have (guard-git blocks the command as a second line).
+  local code answer
+  { exec 3<>/dev/tty; } 2>/dev/null || die "accept-gates needs a terminal: the user runs it, not the agent"
+  code="$(od -An -N2 -tu2 /dev/urandom | tr -dc 0-9)"; code="$(printf '%04d' $((code % 10000)))"
+  printf 'Accept the current hooks and .agent-rules.json for all branches? Type %s to confirm: ' "$code" >&3
+  IFS= read -r answer <&3 || answer=""
+  exec 3>&-
+  [ "$answer" = "$code" ] || die "not confirmed; nothing changed"
+  gates_sig > "$note/gates"; cat "$note/gates" >> "$repo_gates"
+  echo "Current hooks and .agent-rules.json accepted (branch note of \"$branch\" and new branch notes)."
 }
 
 sub="${1:-next}"; [ $# -gt 0 ] && shift
+# The commit the note last saw: lineage_notes finds renamed branches by it.
+[ -n "$note" ] && [ -f "$note/start-commit" ] && git rev-parse HEAD > "$note/head" 2>/dev/null
 case "$sub" in
   start) cmd_start "$@" ;;
   check) cmd_check "$@" ;;

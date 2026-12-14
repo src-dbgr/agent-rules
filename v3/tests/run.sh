@@ -426,6 +426,9 @@ g allow 'ls > tmp/.agent-rules.json.txt'
 g allow 'rm -rf .claude/skills/old'
 g allow 'echo x 2>&1'
 g allow '.claude/agent-rules/ar next'
+g block 'cd .git && echo sig > agent-rules/gates'
+g block 'cd .claude && rm -rf hooks'
+g allow 'grep -rn accept-gates .claude'
 
 # ---------------------------------------------------------------- install.sh 3.1: helper, manifest, migration
 if command -v jq >/dev/null 2>&1; then
@@ -479,6 +482,31 @@ if command -v jq >/dev/null 2>&1; then
   printf 'tmp/\nbad.flag\nui.flag\n' > .gitignore
   echo a > a.txt && mkdir -p tests && echo t > tests/a.test.js && git add -A && git commit -q -m init
   arx() { "$AR" "$@" >"$work/ar.out" 2>&1; echo $?; }
+  # accept-gates as the user: in a pseudo-terminal, answering the code it shows
+  accept_tty() {
+    python3 -I - "$AR" <<'PY'
+import os, pty, re, sys, time
+pid, fd = pty.fork()
+if pid == 0:
+    os.execv(sys.argv[1], [sys.argv[1], "accept-gates"])
+buf = b""; end = time.time() + 20
+while time.time() < end:
+    try: chunk = os.read(fd, 1024)
+    except OSError: break
+    if not chunk: break
+    buf += chunk
+    m = re.search(rb"Type (\d{4}) to confirm", buf)
+    if m: os.write(fd, m.group(1) + b"\n"); break
+try:
+    while True:
+        chunk = os.read(fd, 1024)
+        if not chunk: break
+        buf += chunk
+except OSError: pass
+_, st = os.waitpid(pid, 0)
+sys.exit(os.WEXITSTATUS(st))
+PY
+  }
   expect() { [ "$1" = "$2" ] && ok || bad "ar [line ${BASH_LINENO[0]}] $3: expected $1, got $2 — $(tail -3 "$work/ar.out" | tr '\n' ' ')"; }
   expect 10 "$(arx next)" "next without a branch note"
   expect 10 "$(arx start)" "start on a protected branch"
@@ -555,7 +583,7 @@ if command -v jq >/dev/null 2>&1; then
   # no check → unverified; deliver push
   git switch -q -c agent/five main
   printf '{ "rules_version": "3.1.0", "deliver": { "push": true } }\n' > .agent-rules.json
-  arx start >/dev/null; echo f >> a.txt; git commit -q -am f
+  arx start >/dev/null; accept_tty >/dev/null 2>&1; echo f >> a.txt; git commit -q -am f
   arx verify >/dev/null
   expect 10 "$(arx next)" "deliver.push without upstream"
   grep -q 'git push -u origin agent/five' "$work/ar.out" && ok || bad "ar next does not ask for the push"
@@ -615,7 +643,8 @@ if command -v jq >/dev/null 2>&1; then
   printf '{ "rules_version": "3.1.0" }\n' > .agent-rules.json
   expect 20 "$(arx next)" "changed gates"
   grep -q 'accept-gates' "$work/ar.out" && ok || bad "changed gates without the accept-gates hint"
-  arx accept-gates >/dev/null
+  accept_tty >/dev/null 2>&1 && ok || bad "accept-gates in a terminal failed"
+  expect 1 "$(arx accept-gates </dev/null)" "accept-gates without a terminal is refused"
   expect 10 "$(arx next)" "after accept-gates the work goes on"
   git checkout -q .agent-rules.json
   # unborn branch, timeouts kill the whole process group
@@ -635,7 +664,7 @@ if command -v jq >/dev/null 2>&1; then
   expect 1 "$(arx verify)" "an unnamed invariant still runs"
   grep -q 'invariant-0' "$work/ar.out" && ok || bad "unnamed invariant not shown by its default name"
   printf '{ "rules_version": "3.1.0", "check": "true", "invariants": [ { "name": "w", "cmd": "true", "when": "ui" } ] }\n' > .agent-rules.json
-  git commit -q -am n1b; arx accept-gates >/dev/null
+  git commit -q -am n1b; accept_tty >/dev/null 2>&1
   expect 20 "$(arx next)" "a malformed invariant stops ar next"
   expect 1 "$(arx verify)" "a malformed invariant makes verify fail loudly"
   # N5: more copies of a baseline line are new
@@ -661,7 +690,7 @@ if command -v jq >/dev/null 2>&1; then
   # adopt: own changes made before ar start
   git switch -q -c agent/adopt main
   echo mine >> a.txt
-  expect 0 "$(arx start --adopt)" "start --adopt"
+  expect 0 "$(arx start --adopt)" "start --adopt"; accept_tty >/dev/null 2>&1
   expect 10 "$(arx next)" "adopted changes count as the agent's"
   grep -q 'uncommitted' "$work/ar.out" && ok || bad "adopted changes are not reported as uncommitted"
   git checkout -q a.txt
@@ -679,6 +708,45 @@ if command -v jq >/dev/null 2>&1; then
   [ $((t1 - t0)) -le 5 ] && ok || bad "ar next with 1500 untracked files took $((t1 - t0)) s"
   rm -rf many
   git switch -q main 2>/dev/null; git checkout -q -- . 2>/dev/null
+
+  # file names reach no shell; one unhashable path does not hide changes to others
+  git switch -q -c agent/inj main
+  nm='d/x";touch PWNED;echo ".txt'; mkdir -p d && echo x > "$nm" && git add -A && git commit -q -m inj && rm -f "$nm"
+  ln -s .claude a-dirlink; ln -s nowhere b-dangling; echo user1 > zuser.txt
+  arx start >/dev/null
+  [ ! -e PWNED ] && [ ! -e d/PWNED ] && ok || bad "a file name was run as a shell command"
+  echo agentedit >> zuser.txt
+  expect 10 "$(arx next)" "an edit of a pre-existing file next to a symlink"
+  grep -q 'zuser.txt' "$work/ar.out" && ok || bad "the edited pre-existing file is not named"
+  rm -f a-dirlink b-dangling zuser.txt PWNED; git checkout -q -- . 2>/dev/null
+  git switch -q main 2>/dev/null
+
+  # malformed invariants fail loudly, never pass with an empty command
+  git switch -q -c agent/inv main
+  for c in '{"check":"true","invariants":[{"name":"","cmd":"exit 1"}]}' '{"check":"true","invariants":{"foo":{"cmd":"exit 1"}}}' \
+           '{"check":"true","invariants":[{"cmd":"exit 1","when":["UI"]}]}' '{"check":"true","invariants":[{"name":"a b","cmd":"x"},{"name":"a_b","cmd":"y"}]}'; do
+    printf '%s\n' "$c" > .agent-rules.json
+    expect 1 "$(arx start)" "malformed invariants refused: $c"
+  done
+  git checkout -q -- . 2>/dev/null; git switch -q main 2>/dev/null
+
+  # class and gates survive a renamed branch and --new; file modes are part of the gates
+  git switch -q -c agent/cls main
+  arx start --class risky >/dev/null
+  git branch -m agent/cls agent/cls2
+  arx start --resume --class small >/dev/null
+  grep -q 'Class stays risky' "$work/ar.out" && ok || bad "renaming the branch lowered the class"
+  expect 0 "$(arx start --new --class small)" "start --new"
+  grep -q 'Class stays risky' "$work/ar.out" && ok || bad "start --new lowered the class"
+  git switch -q main 2>/dev/null
+  git switch -q -c agent/mode main
+  mkdir -p .claude/hooks && printf 'exit 0\n' > .claude/hooks/mode-test.sh && chmod +x .claude/hooks/mode-test.sh
+  git add -A && git commit -q -m modehook
+  arx start >/dev/null; accept_tty >/dev/null 2>&1; echo m >> a.txt; git commit -q -am m; arx verify >/dev/null
+  expect 0 "$(arx next)" "accepted gates, committed and verified"
+  chmod -x .claude/hooks/mode-test.sh; arx verify >/dev/null
+  expect 20 "$(arx next)" "a hook that lost its executable bit is a gate change"
+  git checkout -q -- . 2>/dev/null; git switch -q main 2>/dev/null
 
   # stop-check 3.1: green cache, baseline, claim check
   git switch -q -c agent/six main
@@ -705,7 +773,7 @@ if command -v jq >/dev/null 2>&1; then
   expect 0 "$(sc "$(jq -n '{session_id:"c1", last_assistant_message:"End state: not done (the hook quoted \"End state: done\")"}')")" "quoted done inside not done"
   expect 0 "$(sc '{"session_id":"c1","stop_hook_active":true,"last_assistant_message":"End state: done"}')" "claim check only once"
   expect 0 "$(sc '{"session_id":"c1","last_assistant_message":"End state: not done"}')" "claim not done is not checked"
-  git commit -q -am gh; "$AR" verify >/dev/null 2>&1
+  git commit -q -am gh; accept_tty >/dev/null 2>&1; "$AR" verify >/dev/null 2>&1
   expect 0 "$(sc '{"session_id":"c1","last_assistant_message":"End state: done"}')" "claim done that ar next confirms"
   # claim from the transcript
   echo i >> a.txt
