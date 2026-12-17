@@ -872,6 +872,119 @@ PY
   cd "$work/repo"
 fi
 
+# ---------------------------------------------------------------- ar cleanup
+if command -v jq >/dev/null 2>&1; then
+  AR="$here/bin/ar"; cw="$work/cl"; fk="$work/fakegh"; mkdir -p "$fk"
+  # fake gh: answers from files in $GHF, logs every DELETE; $GHF/fail names a listing that fails
+  cat > "$fk/gh" <<'GH'
+#!/usr/bin/env bash
+[ -n "${GHF:-}" ] || exit 1
+[ "$1" = api ] && [ "$2" = --hostname ] && { [ "$3" = gh.example ] || exit 1; shift 3; set -- api "$@"; }
+fails() { [ -f "$GHF/fail" ] && grep -qx "$1" "$GHF/fail"; }
+case "$*" in
+  "repo view"*) printf 'o/r\tmain\thttps://gh.example/o/r\n' ;;
+  *"pulls?state=closed"*) fails merged && exit 1; cat "$GHF/merged" ;;
+  *"pulls?state=open"*) fails open && exit 1; cat "$GHF/open" ;;
+  *"repos/o/r/branches"*) fails remote && exit 1; cat "$GHF/remote" ;;
+  "api -X DELETE "*) echo "${4#repos/o/r/git/refs/heads/}" >> "$GHF/deleted" ;;
+  *"git/ref/heads/"*) b="$(printf '%s' "${2#repos/o/r/git/ref/heads/}" | perl -pe 's/%([0-9A-F]{2})/chr(hex($1))/ge')"
+                      [ -f "$GHF/moved" ] && grep -qx "$b" "$GHF/moved" && { echo 0000; exit 0; }
+                      awk -F'\t' -v b="$b" '($1 "") == (b "") { print $2 }' "$GHF/remote" ;;
+  "api repos/o/r --jq"*) echo false ;;
+  *) exit 1 ;;
+esac
+GH
+  chmod +x "$fk/gh"
+  git init -q --bare -b main "$work/cl-remote.git"
+  git init -q -b main "$cw" && cd "$cw" && git config core.hooksPath /dev/null
+  git remote add origin "$work/cl-remote.git"
+  printf '{ "rules_version": "3.3.0", "check": "true", "protected_branches": ["main", "release/*"] }\n' > .agent-rules.json
+  printf 'node_modules/\nsecret.env\n' > .gitignore
+  echo a > a.txt && git add -A && git commit -q -m init && git push -q origin main
+  mk() { git switch -q -c "$1" main && echo "$1" > "f-$(echo "$1" | tr '/' '_')" && git add -A && git commit -q -m "$1" && git rev-parse HEAD; }
+  s_sq="$(mk feat/squashed)"; s_late="$(mk feat/late)"; s_open="$(mk feat/open)"; s_rel="$(mk release/x)"; s_wip="$(mk feat/wip)"
+  s_wtok="$(mk feat/wt-idle)"; s_wtdirty="$(mk feat/wt-dirty)"; s_wtnew="$(mk feat/wt-new)"; s_cur="$(mk feat/current)"
+  s_ign="$(mk feat/wt-ign)"; s_nm="$(mk feat/wt-nm)"; s_lock="$(mk feat/wt-lock)"; s_rb="$(mk feat/rb)"; s_stack="$(mk feat/stackbase)"
+  s_11="$(mk 1.1)"; s_110="$(mk 1.10)"
+  s_plain="$(mk feat/plain)"; git switch -q main && git merge -q --no-ff -m m feat/plain && git push -q origin main
+  git branch feat/fresh main; git branch feat/oldfresh main~1
+  git switch -q feat/late && echo more > more.txt && git add -A && git commit -q -m more && git switch -q main
+  GHF="$work/ghf"; mkdir -p "$GHF"; export GHF
+  for x in "$s_sq feat/squashed 1" "$s_late feat/late 2" "$s_wtok feat/wt-idle 3" "$s_wtdirty feat/wt-dirty 4" "$s_wtnew feat/wt-new 5" \
+           "$s_cur feat/current 6" "$s_rel release/x 7" "$s_ign feat/wt-ign 10" "$s_nm feat/wt-nm 11" "$s_lock feat/wt-lock 12" \
+           "$s_rb feat/rb 13" "$s_stack feat/stackbase 14" "$s_110 1.10 15"; do set -- $x; printf '%s\t%s\t%s\n' "$1" "$2" "$3"; done > "$GHF/merged"
+  printf 'feat/open\tmain\t9\nfeat/stacked\tfeat/stackbase\t16\n\tmain\t17\n' > "$GHF/open"
+  M="$(git rev-parse main)"
+  printf 'main\t%s\ttrue\nfeat/squashed\t%s\tfalse\nfeat/open\t%s\tfalse\nfeat/wip\t%s\tfalse\nrelease/x\t%s\tfalse\nfeat/gone+x#y\t%s\tfalse\nfeat/moved\t%s\tfalse\nproduction\t%s\tfalse\nfeat/stackbase\t%s\tfalse\nprot\t%s\ttrue\n' \
+    "$M" "$s_sq" "$s_open" "$s_wip" "$s_rel" "$s_cur" "$s_wtok" "$s_plain" "$s_stack" "$s_sq" > "$GHF/remote"
+  echo feat/moved > "$GHF/moved"
+  for w in idle dirty new ign nm lock; do git worktree add -q "$work/wt-$w" "feat/wt-$w"; done
+  git worktree add -q "$work/wt-11" 1.1
+  echo x >> "$work/wt-dirty/a.txt"; echo s > "$work/wt-ign/secret.env"; mkdir -p "$work/wt-nm/node_modules/p" && echo m > "$work/wt-nm/node_modules/p/i.js"
+  git worktree lock "$work/wt-lock"
+  gd="$(git rev-parse --git-common-dir)"
+  old() { touch -t 202001010000 "$@" 2>/dev/null; }
+  for w in idle dirty ign nm lock 11; do wd="$(git -C "$work/wt-$w" rev-parse --absolute-git-dir)"; old "$work/wt-$w" "$wd/index" "$wd/HEAD" "$wd/logs/HEAD"; done
+  old "$gd/logs/refs/heads/feat/plain" "$gd/logs/refs/heads/feat/oldfresh"
+  # a rebase in progress on feat/rb (detached meanwhile)
+  git switch -q --detach feat/rb && mkdir -p "$gd/rebase-merge" && echo refs/heads/feat/rb > "$gd/rebase-merge/head-name"
+  nd="$gd/agent-rules/branch"
+  mkdir -p "$nd/feat/oldsq" "$nd/feat/oldwip" "$nd/feat/squashed/baseline" "$nd/feat/lin" "$nd/feat/current/x"
+  echo "$s_wip" > "$nd/feat/oldsq/start-commit"; echo "$s_sq" > "$nd/feat/oldsq/head"
+  echo "$s_wip" > "$nd/feat/oldwip/start-commit"
+  echo "$s_sq" > "$nd/feat/squashed/start-commit"; echo b > "$nd/feat/squashed/baseline/check.rc"
+  echo "$M" > "$nd/feat/lin/start-commit"; echo "$M" > "$nd/feat/lin/head"
+  echo "$s_cur" > "$nd/feat/current/x/start-commit"
+  mkdir -p "$nd/feat/oldsq/child"; echo "$s_wip" > "$nd/feat/oldsq/child/start-commit"
+  PATH="$fk:$PATH" "$AR" cleanup > "$work/cl.out" 2>&1; rc=$?
+  nb="$(git branch | wc -l | tr -d ' ')"
+  [ $rc -eq 0 ] && grep -q 'nothing changed' "$work/cl.out" && [ "$nb" = 21 ] && [ ! -f "$GHF/deleted" ] && [ -d "$nd/feat/oldsq" ] && ok || bad "cleanup report changed something (rc=$rc, $nb branches): $(cat "$work/cl.out")"
+  PATH="$fk:$PATH" "$AR" cleanup --apply > "$work/cl.out" 2>&1; rc=$?
+  has() { git show-ref --verify -q "refs/heads/$1"; }
+  [ $rc -eq 0 ] && ok || bad "cleanup --apply rc=$rc: $(cat "$work/cl.out")"
+  ! has feat/squashed && ok || bad "cleanup keeps a squash-merged branch (tip = merged PR head)"
+  ! has feat/plain && ok || bad "cleanup keeps an idle branch merged into main without PR"
+  has feat/late && ok || bad "cleanup deletes a branch with commits after its PR was merged"
+  has feat/open && ok || bad "cleanup deletes a branch with an open PR"
+  has feat/stackbase && ok || bad "cleanup deletes the base branch of an open PR"
+  has feat/wip && ok || bad "cleanup deletes an unmerged branch"
+  has release/x && has main && ok || bad "cleanup deletes a protected branch"
+  has feat/fresh && ok || bad "cleanup deletes a new branch at the tip of main"
+  ! has feat/oldfresh && ok || bad "cleanup keeps an idle branch without commits of its own"
+  has feat/rb && ok || bad "cleanup deletes a branch during a rebase"
+  ! has feat/wt-idle && [ ! -d "$work/wt-idle" ] && ok || bad "cleanup keeps a merged, clean, idle worktree"
+  ! has feat/wt-nm && [ ! -d "$work/wt-nm" ] && ok || bad "cleanup keeps a worktree that only holds node_modules"
+  has feat/wt-dirty && grep -q x "$work/wt-dirty/a.txt" && ok || bad "cleanup removes a worktree with uncommitted changes"
+  has feat/wt-ign && [ -f "$work/wt-ign/secret.env" ] && ok || bad "cleanup removes a worktree with ignored files"
+  has feat/wt-lock && [ -d "$work/wt-lock" ] && ok || bad "cleanup removes a locked worktree"
+  has feat/wt-new && [ -d "$work/wt-new" ] && ok || bad "cleanup removes a worktree used in the last 24 h"
+  ! has 1.10 && has 1.1 && [ -d "$work/wt-11" ] && ok || bad "cleanup mixes up branches 1.1 and 1.10"
+  [ ! -e "$nd/feat/oldsq/start-commit" ] && [ -f "$nd/feat/oldsq/child/start-commit" ] && ok || bad "cleanup removes nested notes of other branches"
+  [ ! -d "$nd/feat/squashed" ] && [ -d "$nd/feat/current/x" ] && ok || bad "cleanup keeps the note of a deleted branch or removes nested ones"
+  [ -d "$nd/feat/oldwip" ] && [ -f "$nd/feat/lin/start-commit" ] && ok || bad "cleanup removes an unmerged note or one a renamed branch inherits"
+  [ ! -f "$GHF/deleted" ] && grep -q 'with --remote' "$work/cl.out" && ok || bad "cleanup --apply deletes on GitHub without --remote"
+  PATH="$fk:$PATH" "$AR" cleanup --apply --remote > "$work/cl.out" 2>&1
+  [ "$(sort "$GHF/deleted" 2>/dev/null | tr '\n' ' ')" = "feat/gone%2Bx%23y feat/squashed " ] && ok || bad "cleanup --remote deleted other than the merged branches: $(cat "$GHF/deleted" 2>/dev/null) / $(cat "$work/cl.out")"
+  grep -q 'production.*no merged PR' "$work/cl.out" && ok || bad "cleanup --remote treats a trailing branch as merged"
+  grep -q 'feat/moved.*changed while' "$work/cl.out" && ok || bad "cleanup --remote deletes a branch that moved meanwhile"
+  grep -q 'delete_branch_on_merge=true' "$work/cl.out" && ok || bad "cleanup does not name the GitHub auto-delete setting"
+  for l in merged open remote; do
+    echo "$l" > "$GHF/fail"; git branch -f feat/sq3 "$s_wtdirty" 2>/dev/null; : > "$GHF/deleted"
+    PATH="$fk:$PATH" "$AR" cleanup --apply --remote > "$work/cl.out" 2>&1; rc=$?
+    [ $rc -ne 0 ] && [ ! -s "$GHF/deleted" ] && ok || bad "cleanup --remote with failing $l listing: rc=$rc, deleted $(cat "$GHF/deleted")"
+  done
+  rm -f "$GHF/fail"
+  # without gh: squash merges are not visible, --remote refuses
+  rm -rf "$gd/rebase-merge"; git switch -q feat/current
+  git switch -q -c feat/sq2 main && echo s > s2 && git add -A && git commit -q -m s2 && git switch -q feat/current
+  nogh="$work/nogh"; mkdir -p "$nogh"; for t in bash git jq perl awk sed grep cat tr cut head sort mktemp rm rmdir find date dirname od printf touch stat wc; do p="$(command -v $t)" && ln -sf "$p" "$nogh/$t"; done
+  PATH="$nogh" "$AR" cleanup --apply > "$work/cl.out" 2>&1; has feat/sq2 && grep -q 'GitHub: not reachable' "$work/cl.out" && ok || bad "cleanup without gh: $(cat "$work/cl.out")"
+  PATH="$nogh" "$AR" cleanup --remote >/dev/null 2>&1 && bad "cleanup --remote without gh does not refuse" || ok
+  "$AR" cleanup --force >/dev/null 2>&1 && bad "cleanup accepts an unknown argument" || ok
+  unset GHF
+  cd "$work/repo"
+fi
+
 # ---------------------------------------------------------------- budget and plugin package
 # Texts agents see are English (no German core references in messages; the pattern below is German on purpose)
 if grep -rn 'Kern §\|Nur auf Anordnung\|Endzustände' "$here/hooks" "$here/git-hooks" "$here/install.sh" "$here/core" "$here/skills" "$here/agents" | grep -v ':[[:space:]]*#' >/dev/null; then
