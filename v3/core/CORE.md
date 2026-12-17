@@ -113,7 +113,7 @@ it in the report. Where a hook blocks one anyway, the user runs it (see above):
 - Force push or rewriting published history; merging into a branch other than your working
   branch.
 - Pushing to a protected branch (`protected_branches`, default `main`, `master`).
-- `git branch -D`; deleting a remote branch (ordered cleanup: `ar cleanup`).
+- `git branch -D`; deleting a remote branch (via `ar cleanup`).
 - Discarding wholesale: `reset --hard`, `checkout -- .`, `restore .`, `clean -f`, `stash drop`.
   You may restore single files you changed yourself.
 - Release, publishing, deployment, store submission.
