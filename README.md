@@ -4,7 +4,7 @@ Lean rules for AI coding agents (Claude Code first): one short core with defined
 skills on demand, and enforcement through git and Claude Code hooks instead of prose — measured
 against real tasks before it is rolled out.
 
-> **Status:** v3 (3.2.0) is the current version. The v2 rule book (below) is legacy and stays
+> **Status:** v3 (3.3.0) is the current version. The v2 rule book (below) is legacy and stays
 > available for projects that still use it. The evals in `docs/v3/DESIGN.md` §9 measure v3 against
 > v2 after the release.
 
@@ -37,7 +37,7 @@ the protective hooks and leaves existing rules untouched (useful for v2 projects
 | Part | What it does |
 |------|--------------|
 | Core (`v3/core/CORE.md`) | ≤ 150 lines: terms, an 8-step workflow, end states (*done*, *not done*, *unverified*, *waiting for …*), "Never", "Only when ordered", sub-agents |
-| `ar` (`v3/bin/ar`) | the workflow helper: branch note and baseline, check verdicts against the baseline, review trigger, and `ar next` — the one next step, computed instead of remembered |
+| `ar` (`v3/bin/ar`) | the workflow helper: branch note and baseline, check verdicts against the baseline, review trigger, `ar next` — the one next step, computed instead of remembered — and `ar cleanup` for merged branches, worktrees and notes, locally and on GitHub |
 | Skills (`v3/skills/`) | loaded on demand: `clarify`, `plan-and-slice`, `diagnose`, `testing`, `deliver`, `decide`, `team`, `long-task` |
 | `reviewer` (`v3/agents/`) | read-only sub-agent for an unbiased review |
 | Hooks (`v3/git-hooks/`, `v3/hooks/`) | block force push, pushes and merges to protected branches, hook bypasses, secrets and edits of the gates themselves; the stop hook runs `check` and holds a claimed *done* against `ar next` |

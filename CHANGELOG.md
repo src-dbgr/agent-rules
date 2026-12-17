@@ -7,6 +7,15 @@ Changelog macht diese Historie nachvollziehbar (Auditierbarkeit, vgl. `AGENTS.md
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/);
 Versionierung semantisch (MAJOR.MINOR.PATCH) auf das Gesetzbuch als Ganzes.
 
+## Inhalt
+
+- v3: [3.3.0](#v3-330--2026-12-17), [3.2.0](#v3-320--2026-12-14), [3.1.0](#v3-310--2026-12-14), [3.0.1](#v3-301--2026-12-06), [3.0.0](#v3-300--2026-12-05)
+- v2 and older: from [2.1.2](#212--2026-09-10) down to [1.0.0](#100--basis)
+
+## v3 3.3.0 — 2026-12-17
+
+- Added `ar cleanup [--apply] [--remote]`: removes merged local branches, their linked worktrees and branch notes, and with `--remote` the merged branches on GitHub (via `gh`). Merged means nothing is lost: the tip is the head of a merged pull request of the repository (finds squash merges, which `git branch --merged` misses; GitHub can restore such a branch), or it is part of the default branch. Never touched: default and protected branches, open pull requests, the checked-out branch, locked or dirty worktrees, worktrees used in the last 24 hours. Report only without `--apply`; a remote branch that moved meanwhile stays. Names GitHub's `delete_branch_on_merge` when it is off, without changing it. Core: deleting remote branches stays "Only when ordered", with `ar cleanup` as the way to do it. Tests: 448 cases.
+
 ## v3 3.2.0 — 2026-12-14
 
 - Added `plan_approval` in the project config: `"user"` (default, as before) or `"reviewer"`, which lets the sub-agent `reviewer` approve a *risky* plan after a plan review (`ar review-prep --plan`, `ar review-done --plan approve|user`, then `Approved: YYYY-MM-DD (reviewer)` as the first line). The approval is bound to the exact plan the reviewer read; only the first line may carry an approval; verdict `user` ends *waiting for plan approval*; `ar report` says who approved. With `"user"`, approvals read as before (an `Approved: <date>` line anywhere; a reviewer line alone does not count). Two independent reviews (Claude Fable 5.2) found ways past the binding and a fail-open on an unreadable plan; fixed and tested (427 cases). Update by running `v3/install.sh` again.

@@ -1,6 +1,6 @@
 # agent-rules v3 — design
 
-> Status: **released as 3.0.0** (2026-12-05), current 3.2.0 (2026-12-14; 3.1.0 closed loop: `ar`, §5.5; 3.2.0 `plan_approval`); v3 is the current version, v2 (2.1.2) is legacy.
+> Status: **released as 3.0.0** (2026-12-05), current 3.3.0 (2026-12-17; 3.1.0 closed loop: `ar`, §5.5; 3.2.0 `plan_approval`; 3.3.0 `ar cleanup`); v3 is the current version, v2 (2.1.2) is legacy.
 > As of: 2026-12-14, revision 5.0.
 >
 > **Division of documents:** What an agent is to do is stated **only** in
@@ -168,6 +168,8 @@ Principle (from Kent C. Dodds' "closing the agentic loop", Dec. 2026): *scripts 
 
 `ar next` returns exactly one step (exit 0 finish with the end state, 10 act, 20 wait for the user), first match: invalid `.agent-rules.json` (*not done*, wait) → detached HEAD or no commit → no branch note (on a protected branch with changes: switch first) → protected branch → start commit gone (history rewritten: `ar start --resume` re-anchors to the merge base) → gates changed since `ar start` (*not done*, wait; the user confirms a deliberate change with `ar accept-gates`, which `guard-git.sh` blocks for the agent) → *risky* without `PLAN.md`, with it uncommitted, or without `Approved:` (*waiting for plan approval*) → uncommitted changes, except files that were already changed, identically, at `ar start` (the user's, left alone) → no committed change since the start commit → no `ar verify` for this tree → verify failed on this tree (*not done*, with the hint to fix while attempts remain; after four failures in a row: attempts used up) → review required (*risky* or > 200 committed lines without lockfiles) and none recorded, or more than 50 lines since it, or it is not an ancestor of HEAD → push or pull request required by `deliver` and missing (`gh` with a 15 s timeout) → finish: *unverified* if a command did not run, else *done* (with a note when `check` fails exactly as in the baseline). Like the ship-pr tick in Kent's setup, the agent asks for the next step instead of holding the procedure in context. `ar` never commits or pushes and writes only the branch note and `tmp/review/`.
 
+`ar cleanup [--apply] [--remote]` (3.3.0) removes what merged work leaves behind: local branches, their linked worktrees, branch notes, and with `--remote` the branches on GitHub. A branch counts as merged only when deleting it loses nothing: its tip is the head of a merged pull request of the same repository (GitHub keeps that commit and offers *Restore branch*), or its tip is already part of the default branch. The pull request is what finds squash merges, which `git branch --merged` cannot see. It never touches the default or a protected branch, a branch with an open pull request, the branch checked out in the main or the current worktree, a locked worktree, a worktree with uncommitted changes, or one used in the last 24 hours (another session may live there). Without `--apply` it only reports; a remote branch is deleted only if its tip is unchanged right before the delete. Without `gh` only branches already part of the default branch count, and `--remote` refuses. It names GitHub's own setting `delete_branch_on_merge` when it is off, but does not change it. Deleting remote branches stays "Only when ordered" in the core; `ar cleanup` is how an ordered cleanup is done.
+
 ### 5.6 Drift
 
 `install.sh` writes `.claude/agent-rules/manifest` (version, SHA-256 of each installed file). On `startup`, `session-start.sh` reports files that differ from it and, with `AGENT_RULES_HOME` pointing to an agent-rules checkout, a version that differs from the source. Re-installs update files the manifest lists as ours without `--force`; 3.0.x installs (no manifest) need `--force` once.
@@ -233,6 +235,7 @@ Load path Claude Code (according to the docs): if `CLAUDE.md` or `CLAUDE.local.m
 | 5 | Pilot in one project, then the remaining projects | release 3.0.0 |
 | 6 ✓ | Closed loop (3.1.0): `ar`, green cache, baseline-aware and claim-checking stop hook, `/clear` fix, `guard-files.sh`, merge guard, drift manifest, skill `decide`, v3 as its own CI job — done 2026-12-14 | step 3b |
 | 7 ✓ | `plan_approval` (3.2.0): risky plans approved by the sub-agent `reviewer` instead of the user, voided when the plan changes — done 2026-12-14 | step 6 |
+| 8 ✓ | `ar cleanup` (3.3.0): merged branches, worktrees and notes, locally and on GitHub; squash merges found through the pull request — done 2026-12-17 | step 6 |
 
 ## 11. Revisions and consistency check
 
