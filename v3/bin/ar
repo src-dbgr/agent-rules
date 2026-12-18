@@ -217,8 +217,32 @@ base_ref() {
 # contains m shares a commit with m beyond the start commit, and that first tip is a rebase or a
 # merge commit whose first parent lacks m. So moving a ref can never hide own work from the diff.
 # Without a reflog nothing is proven: the start commit stays.
-synced_cleanly() {  # synced_cleanly <start> <m>
-  local s="$1" m="$2" t msg mb
+# The base itself must have moved from the start commit to m only by ways that bring in work from
+# elsewhere: on a local branch a pull or a merge (not a commit, reset, branch -f, or a push or
+# fetch from "."), on an origin ref a fetch, pull or push. Its reflog must cover that stretch.
+# Known gap: own work first committed on another branch and merged into the base still passes.
+base_moved_cleanly() {  # base_moved_cleanly <start> <base ref> <m>
+  local s="$1" ref="$2" m="$3" t msg covered=0
+  while read -r t msg; do
+    [ -n "$t" ] || continue
+    if git merge-base --is-ancestor "$t" "$s" 2>/dev/null; then covered=1; continue; fi
+    git merge-base --is-ancestor "$t" "$m" 2>/dev/null || continue
+    case "$ref:$msg" in
+      refs/heads/*:"merge "*|refs/heads/*:"commit (merge)"*|refs/heads/*:"pull"*) ;;
+      refs/remotes/*:"fetch"*|refs/remotes/*:"pull"*|refs/remotes/*:"update by push"*) ;;
+      *) return 1 ;;
+    esac
+    case "$msg" in "pull . "*|"pull ."|"fetch . "*) return 1 ;; esac
+  done <<< "$(git reflog show --format='%H %gs' "$ref" 2>/dev/null | perl -e 'print reverse <STDIN>')"
+  [ $covered = 1 ]
+}
+synced_cleanly() {  # synced_cleanly <start> <base ref> <m>
+  local s="$1" base="$2" m="$3" t msg mb ts born oldest
+  # the branch reflog must reach back to ar start, or expiring it could remove the proof
+  born="$(perl -e 'print +(stat shift)[9] // ""' "$note/baseline.txt" 2>/dev/null)"
+  oldest="$(git reflog show --date=unix --format=%gd "refs/heads/$branch" 2>/dev/null | tail -n 1 | sed -n 's/.*@{\([0-9]*\)}$/\1/p')"
+  [ -n "$born" ] && [ -n "$oldest" ] && [ "$oldest" -le "$born" ] || return 1
+  base_moved_cleanly "$s" "$base" "$m" || return 1
   while read -r t msg; do
     [ -n "$t" ] || continue
     if git merge-base --is-ancestor "$m" "$t" 2>/dev/null; then
@@ -244,7 +268,7 @@ sync_start() {
   s="$(start_commit)"; m="$(git merge-base HEAD "$base" 2>/dev/null)" || return 0
   [ -n "$m" ] && [ "$m" != "$s" ] && [ "$m" != "$(git rev-parse HEAD)" ] || return 0
   git merge-base --is-ancestor "$s" "$m" 2>/dev/null || return 0
-  if ! synced_cleanly "$s" "$m"; then
+  if ! synced_cleanly "$s" "$base" "$m"; then
     [ -f "$note/sync-refused-$m" ] || { : > "$note/sync-refused-$m"
       echo "ar: start commit kept: the branch reflog does not show $(short "$base")'s new commits arriving by a rebase or merge, so diff and review still include them" >&2; }
     return 0

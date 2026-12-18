@@ -658,6 +658,9 @@ PY
   expect 1 "$(cd "$work" && arx next)" "outside a git repository"
 
   # --- 3.4.0: up to date with the base before finishing ---
+  # work of another session: committed on its own branch, then merged into the base
+  other() { local b="$1" cur; cur="$(git branch --show-current)"
+    git switch -q -c "other-$RANDOM$RANDOM" "$b" && eval "$2" && git switch -q "$b" && git merge -q --ff-only "@{-1}" && git switch -q "$cur"; }
   git init -q -b main "$work/sync" && cd "$work/sync"
   git config core.hooksPath /dev/null
   printf '{ "rules_version": "3.4.0", "check": "true" }\n' > .agent-rules.json
@@ -669,7 +672,7 @@ PY
   printf '1\n2\n3\nmine\n' > a.txt && git commit -q -am mine
   arx verify >/dev/null
   expect 0 "$(arx next)" "sync: not behind the base"
-  git switch -q main && echo other > b.txt && git add b.txt && git commit -q -m other && git switch -q agent/s1
+  other main "echo other > b.txt && git add b.txt && git commit -q -m other"
   expect 10 "$(arx next)" "sync: behind an unpushed base asks for a rebase"
   grep -q 'git rebase main' "$work/ar.out" && ok || bad "ar next does not ask for git rebase main"
   git rebase -q main
@@ -680,7 +683,7 @@ PY
   expect 0 "$(arx next)" "sync: up to date after rebase and verify"
   grep -q 'End state: done' "$work/ar.out" && ok || bad "sync: no done after rebase and verify"
   # a conflicting base: the rebase stops, ar next leads through it
-  git switch -q main && printf '1\nTHEIRS\n3\n' > a.txt && git commit -q -am theirs && git switch -q agent/s1
+  other main "printf '1\nTHEIRS\n3\n' > a.txt && git commit -q -am theirs"
   printf '1\nOURS\n3\nmine\n' > a.txt && git commit -q -am ours
   git rebase -q main >/dev/null 2>&1
   expect 10 "$(arx next)" "sync: rebase in progress"
@@ -720,14 +723,14 @@ PY
   git switch -q -c agent/s3 main && arx start >/dev/null
   echo s3 > s3.txt && git add s3.txt && git commit -q -m s3 && arx verify >/dev/null
   git branch -f main agent/s3
-  git switch -q main && seq 1 300 > other.txt && git add other.txt && git commit -q -m other300 && git switch -q agent/s3
+  other main "seq 1 300 > other.txt && git add other.txt && git commit -q -m other300"
   expect 0 "$(arx next)" "sync: a merged branch finishes without a rebase"
   grep -q 'End state: done' "$work/ar.out" && ok || bad "a merged branch is asked to rebase or review"
   # 3: a branch stacked on another agent branch is not synced with main
   git switch -q -c agent/s4 agent/s3 && echo s4 > s4.txt && git add s4.txt && git commit -q -m s4
   git switch -q -c agent/s5 && arx start >/dev/null
   echo s5 > s5.txt && git add s5.txt && git commit -q -m s5 && arx verify >/dev/null
-  git switch -q main && echo more > more.txt && git add more.txt && git commit -q -m more && git switch -q agent/s5
+  other main "echo more > more.txt && git add more.txt && git commit -q -m more"
   expect 0 "$(arx next)" "sync: a stacked branch is not synced with main"
   # 5: a review survives merging the base in, as long as the own work did not change
   git switch -q -c agent/s6 main && arx start >/dev/null
@@ -735,7 +738,7 @@ PY
   expect 10 "$(arx next)" "sync: 250 lines need a review"
   arx review-prep >/dev/null; arx review-done >/dev/null
   git push -q -u origin agent/s6 2>/dev/null
-  git switch -q main && seq 1 100 | sed 's/^/m/' > base100.txt && git add base100.txt && git commit -q -m base100 && git switch -q agent/s6
+  other main "seq 1 100 | sed 's/^/m/' > base100.txt && git add base100.txt && git commit -q -m base100"
   expect 10 "$(arx next)" "sync: pushed and behind"
   git merge -q -m "merge main" main >/dev/null 2>&1
   arx verify >/dev/null
@@ -745,7 +748,7 @@ PY
   # cherry-pick in progress is named
   git switch -q -c agent/s7 main && arx start >/dev/null
   printf 'x\n' > cp.txt && git add cp.txt && git commit -q -m cp1
-  git switch -q main && printf 'y\n' > cp.txt && git add cp.txt && git commit -q -m cp2 && git switch -q agent/s7
+  other main "printf 'y\n' > cp.txt && git add cp.txt && git commit -q -m cp2"
   git cherry-pick main >/dev/null 2>&1
   expect 10 "$(arx next)" "sync: cherry-pick in progress"
   grep -q 'cherry-pick is in progress' "$work/ar.out" && ok || bad "ar next does not name the cherry-pick in progress"
@@ -757,7 +760,7 @@ PY
   echo b > b.txt && git add b.txt && git commit -q -m b
   git switch -q -c agent/p && arx start >/dev/null; accept_tty >/dev/null 2>&1
   echo p > p.txt && git add p.txt && git commit -q -m p && arx verify >/dev/null
-  git switch -q main && echo c > c.txt && git add c.txt && git commit -q -m c && git switch -q agent/p
+  other main "echo c > c.txt && git add c.txt && git commit -q -m c"
   expect 10 "$(arx next)" "sync: behind main, not production"
   grep -q 'git rebase main' "$work/ar.out" && ok || bad "ar next picks production instead of main"
   # re-review E2: own commits never seen by an ar call, base ref moved over them
@@ -778,15 +781,39 @@ PY
   # re-review S: another ar call between the rebase and the next one does not block the move
   git switch -q -c agent/s8 main && arx start >/dev/null
   echo s8 > s8.txt && git add s8.txt && git commit -q -m s8 && arx verify >/dev/null
-  git switch -q main && seq 1 300 | sed 's/^/b/' > base300.txt && git add base300.txt && git commit -q -m base300 && git switch -q agent/s8
+  other main "seq 1 300 | sed 's/^/b/' > base300.txt && git add base300.txt && git commit -q -m base300"
   git rebase -q main && arx doctor >/dev/null; arx next >/dev/null; arx verify >/dev/null
   expect 0 "$(arx next)" "sync: ar doctor between rebase and next"
   grep -q 'End state: done' "$work/ar.out" && ok || bad "an ar call after the rebase left the base's lines in the review"
+  # third review X1b: own commit made directly on the local base, then rebased onto
+  git switch -q -c agent/x1 main && arx start >/dev/null && echo x1 > x1.txt && git add x1.txt && git commit -q -m x1 && arx next >/dev/null
+  git switch -q main && seq 1 300 | sed 's/^/h/' > hidden.txt && git add hidden.txt && git commit -q -m hidden && git switch -q agent/x1
+  git rebase -q main && arx verify >/dev/null
+  expect 10 "$(arx next)" "sync: an own commit on the local base stays in the review"
+  grep -q 'review required' "$work/ar.out" && ok || bad "a commit made on main was hidden from the review"
+  git branch -f main main~1 2>/dev/null || { git switch -q --detach && git branch -f main HEAD~2 && git switch -q agent/x1; }
+  # X1: base moved with branch -f onto a side branch
+  git switch -q -c side main && seq 1 300 | sed 's/^/s/' > side.txt && git add side.txt && git commit -q -m side
+  git switch -q -c agent/x2 main && arx start >/dev/null && echo x2 > x2.txt && git add x2.txt && git commit -q -m x2
+  git branch -f main side && git merge -q -m "merge main" main >/dev/null 2>&1 && arx verify >/dev/null
+  expect 10 "$(arx next)" "sync: base moved by branch -f stays in the review"
+  grep -q 'review required' "$work/ar.out" && ok || bad "a base moved by branch -f was hidden from the review"
+  git branch -f main side~1
+  # X6: expired branch reflog cannot carry the proof
+  git switch -q -c agent/x6 main && arx start >/dev/null; x6start="$(git rev-parse HEAD)"
+  seq 1 300 | sed 's/^/e/' > e6.txt && git add e6.txt && git commit -q -m e6
+  git switch -q main && git merge -q --ff-only agent/x6 && git switch -q agent/x6
+  sleep 1; git reflog expire --expire=now refs/heads/agent/x6
+  git reset -q --keep "$x6start" && echo s6 > s6.txt && git add s6.txt && git commit -q -m s6
+  git merge -q -m "merge main" main >/dev/null 2>&1 && arx verify >/dev/null
+  expect 10 "$(arx next)" "sync: an expired branch reflog proves nothing"
+  grep -q 'review required' "$work/ar.out" && ok || bad "expiring the branch reflog hid own commits"
+  git switch -q main && git reset -q --hard "$x6start" && git switch -q agent/x6
   # re-review F: the reflog's "Created from" decides between main and master; ambiguous → no sync
   git switch -q -c master main~0 && git switch -q main && echo dm > dm.txt && git add dm.txt && git commit -q -m diverged-main
   git switch -q -c agent/fm master && arx start >/dev/null
   echo fm > fm.txt && git add fm.txt && git commit -q -m fm && arx verify >/dev/null
-  git switch -q master && echo nm > nm.txt && git add nm.txt && git commit -q -m new-master && git switch -q agent/fm
+  other master "echo nm > nm.txt && git add nm.txt && git commit -q -m new-master"
   expect 10 "$(arx next)" "sync: created from master"
   grep -q 'git rebase master' "$work/ar.out" && ok || bad "ar next does not use the branch the work was created from"
   cd "$work/ar"
@@ -1156,6 +1183,7 @@ for c in 'git config alias.p "push -f" && git p' 'sh -c "git push -f"' 'eval "gi
   printf '%s' "$json" | bash "$guard" >/dev/null 2>&1 && echo "  let through: $c" || echo "  blocked: $c"
 done
 echo "  (The git hooks still catch force push and push to protected branches, except with --no-verify.)"
+echo "  ar sync with the base: own work first committed on another branch and merged into the local base, or a ref update with a forged reflog message (git update-ref -m), still moves the start commit past it."
 
 # ---------------------------------------------------------------- stop-check decision matrix
 if bash "$here/tests/stop-check-matrix.sh"; then ok; else bad "stop-check decision matrix (see output above)"; fi
