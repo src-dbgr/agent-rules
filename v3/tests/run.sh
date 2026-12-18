@@ -785,6 +785,12 @@ PY
   git rebase -q main && arx doctor >/dev/null; arx next >/dev/null; arx verify >/dev/null
   expect 0 "$(arx next)" "sync: ar doctor between rebase and next"
   grep -q 'End state: done' "$work/ar.out" && ok || bad "an ar call after the rebase left the base's lines in the review"
+  # an empty commit on the base (deploy trigger) does not block the sync
+  git switch -q -c agent/em main && arx start >/dev/null && echo em > em.txt && git add em.txt && git commit -q -m em && arx next >/dev/null
+  git switch -q main && git commit -q --allow-empty -m deploy && git switch -q agent/em
+  other main "seq 1 300 | sed 's/^/q/' > q300.txt && git add q300.txt && git commit -q -m q300"
+  git rebase -q main && arx next >/dev/null; arx verify >/dev/null
+  expect 0 "$(arx next)" "sync: an empty commit on the base does not block the move"
   # third review X1b: own commit made directly on the local base, then rebased onto
   git switch -q -c agent/x1 main && arx start >/dev/null && echo x1 > x1.txt && git add x1.txt && git commit -q -m x1 && arx next >/dev/null
   git switch -q main && seq 1 300 | sed 's/^/h/' > hidden.txt && git add hidden.txt && git commit -q -m hidden && git switch -q agent/x1

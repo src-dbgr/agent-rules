@@ -229,6 +229,8 @@ base_moved_cleanly() {  # base_moved_cleanly <start> <base ref> <m>
     git merge-base --is-ancestor "$t" "$m" 2>/dev/null || continue
     case "$ref:$msg" in
       refs/heads/*:"merge "*|refs/heads/*:"commit (merge)"*|refs/heads/*:"pull"*) ;;
+      refs/heads/*:"commit"*)  # an empty commit (e.g. to trigger a deploy) hides nothing
+        [ "$(git rev-parse -q --verify "$t^{tree}")" = "$(git rev-parse -q --verify "$t^1^{tree}" 2>/dev/null)" ] || return 1 ;;
       refs/remotes/*:"fetch"*|refs/remotes/*:"pull"*|refs/remotes/*:"update by push"*) ;;
       *) return 1 ;;
     esac
