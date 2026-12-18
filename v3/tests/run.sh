@@ -657,6 +657,52 @@ PY
   git checkout -q .agent-rules.json 2>/dev/null || true
   expect 1 "$(cd "$work" && arx next)" "outside a git repository"
 
+  # --- 3.4.0: up to date with the base before finishing ---
+  git init -q -b main "$work/sync" && cd "$work/sync"
+  git config core.hooksPath /dev/null
+  printf '{ "rules_version": "3.4.0", "check": "true" }\n' > .agent-rules.json
+  printf 'tmp/\n' > .gitignore
+  printf '1\n2\n3\n' > a.txt && git add -A && git commit -q -m init
+  git switch -q -c agent/s1
+  arx start >/dev/null; accept_tty >/dev/null 2>&1
+  snote="$(git rev-parse --git-common-dir)/agent-rules/branch/agent/s1"
+  printf '1\n2\n3\nmine\n' > a.txt && git commit -q -am mine
+  arx verify >/dev/null
+  expect 0 "$(arx next)" "sync: not behind the base"
+  git switch -q main && echo other > b.txt && git add b.txt && git commit -q -m other && git switch -q agent/s1
+  expect 10 "$(arx next)" "sync: behind an unpushed base asks for a rebase"
+  grep -q 'git rebase main' "$work/ar.out" && ok || bad "ar next does not ask for git rebase main"
+  git rebase -q main
+  expect 10 "$(arx next)" "sync: after the rebase, verify again"
+  grep -q 'start commit moved' "$work/ar.out" && grep -q 'ar verify' "$work/ar.out" && ok || bad "rebase does not move the start commit or ask for ar verify"
+  [ "$(cat "$snote/start-commit")" = "$(git rev-parse main)" ] && ok || bad "start commit is not the new fork point"
+  arx verify >/dev/null
+  expect 0 "$(arx next)" "sync: up to date after rebase and verify"
+  grep -q 'End state: done' "$work/ar.out" && ok || bad "sync: no done after rebase and verify"
+  # a conflicting base: the rebase stops, ar next leads through it
+  git switch -q main && printf '1\nTHEIRS\n3\n' > a.txt && git commit -q -am theirs && git switch -q agent/s1
+  printf '1\nOURS\n3\nmine\n' > a.txt && git commit -q -am ours
+  git rebase -q main >/dev/null 2>&1
+  expect 10 "$(arx next)" "sync: rebase in progress"
+  grep -q 'rebase is in progress' "$work/ar.out" && ok || bad "ar next does not name the rebase in progress"
+  git rebase --abort
+  # pushed: merge the base in, no rebase
+  git init -q --bare "$work/sync-remote.git" && git remote add origin "$work/sync-remote.git"
+  git push -q -u origin agent/s1 2>/dev/null
+  expect 10 "$(arx next)" "sync: behind, branch pushed"
+  grep -q 'git merge main' "$work/ar.out" && ! grep -q 'git rebase' "$work/ar.out" && ok || bad "a pushed branch is not told to merge the base"
+  git merge -q -X ours -m "merge main" main >/dev/null 2>&1
+  arx verify >/dev/null
+  expect 0 "$(arx next)" "sync: up to date after merging the base"
+  [ "$(cat "$snote/start-commit")" = "$(git rev-parse main)" ] && ok || bad "merge does not move the start commit to the base tip"
+  # the origin ref counts when it is strictly newer than the local base
+  git push -q origin main 2>/dev/null
+  git switch -q main && echo newer > c.txt && git add c.txt && git commit -q -m newer && git push -q origin main 2>/dev/null
+  git switch -q agent/s1 && git branch -f main origin/main~1
+  expect 10 "$(arx next)" "sync: behind origin/main"
+  grep -q 'origin/main' "$work/ar.out" && ok || bad "ar next does not use the newer origin/main"
+  cd "$work/ar"
+
   # --- review findings (Fable 5.2, 2026-12-14) ---
   # C3: an existing note is not silently replaced
   git switch -q agent/one

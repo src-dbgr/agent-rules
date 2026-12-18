@@ -9,8 +9,12 @@ Versionierung semantisch (MAJOR.MINOR.PATCH) auf das Gesetzbuch als Ganzes.
 
 ## Inhalt
 
-- v3: [3.3.0](#v3-330--2026-12-17), [3.2.0](#v3-320--2026-12-14), [3.1.0](#v3-310--2026-12-14), [3.0.1](#v3-301--2026-12-06), [3.0.0](#v3-300--2026-12-05)
+- v3: [3.4.0](#v3-340--2026-12-18), [3.3.0](#v3-330--2026-12-17), [3.2.0](#v3-320--2026-12-14), [3.1.0](#v3-310--2026-12-14), [3.0.1](#v3-301--2026-12-06), [3.0.0](#v3-300--2026-12-05)
 - v2 and older: from [2.1.2](#212--2026-09-10) down to [1.0.0](#100--basis)
+
+## v3 3.4.0 — 2026-12-18
+
+- `ar next` now asks to bring the branch up to date with its base before it finishes, so conflicts are resolved and checked by the agent, not at merge time: `git rebase <base>` while nothing of the branch is pushed (no force push needed), `git merge <base>` once it is. The base is the first protected branch sharing history with HEAD, or its `origin` ref when strictly newer (no fetch). A rebase or merge in progress is named first. Afterwards the start commit moves to the new fork point, so diff, review size and verify results cover the branch's own work; the start commit is now part of the tree fingerprint, which makes `ar verify` run again on the new base. Skill `deliver` describes the step. Update by running `v3/install.sh` again; existing verify results count once more after one `ar verify` (476 cases).
 
 ## v3 3.3.0 — 2026-12-17
 

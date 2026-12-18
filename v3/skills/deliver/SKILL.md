@@ -1,6 +1,6 @@
 ---
 name: deliver
-description: Push the working branch and open a pull request with a rollback note. Load when the task or deliver in .agent-rules.json requires a push or pull request (core step 7).
+description: Push the working branch and open a pull request with a rollback note. Load when the task or deliver in .agent-rules.json requires a push or pull request (core step 7), or when ar next asks to bring the branch up to date with its base.
 ---
 
 # Deliver
@@ -13,6 +13,22 @@ description: Push the working branch and open a pull request with a rollback not
 - All commits are on the working branch (`agent/<topic>` or the named branch).
 - Pushing to a protected branch and merging are "Only when ordered" (core) — this skill does
   neither.
+
+## Up to date with the base
+
+Before a branch finishes it builds on the newest base branch, so conflicts are resolved and
+checked by you, not at merge time. `ar next` asks for it whenever the branch is behind, also
+without `deliver`:
+
+- **Nothing pushed yet:** `git rebase <base>`. Rewriting unpublished commits needs no force push.
+- **Already pushed:** `git merge <base>` into the working branch. A rebase would need a force push
+  (core, "Only when ordered").
+- Resolve conflicts in the sense of both sides; if a conflict needs a decision about the other
+  change, ask (core step 1). Then `ar verify`: a rebase without conflicts can still break the
+  build. `ar` moves the start commit to the new fork point, so diff and review cover your work only.
+
+The base is the first protected branch the work shares history with, or its `origin` ref when
+that is newer. `ar` does not fetch: run `git fetch` first if others push to the base.
 
 ## Steps
 
