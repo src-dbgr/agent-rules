@@ -182,14 +182,18 @@ judge() {  # judge <kind> <key> <name> <timeout> <cmd>
 
 # --- base branch: the work is brought up to date with it before it finishes -------------------
 short() { git rev-parse --abbrev-ref "$1" 2>/dev/null || echo "$1"; }
-# The branch this work merges into: the default branch (origin/HEAD), then main, master, then the
-# other protected branches — the first that contains the start commit, i.e. the branch the work
-# was cut from (a branch stacked on another agent branch, or started after an own commit, has
-# none and is not synced). Of a local ref and its origin ref the strictly newer one counts; no
-# fetch. Prints a full ref.
+# The branch this work merges into, among the default branch (origin/HEAD), main, master and the
+# other protected branches: those that contain the start commit (the work was cut from them; a
+# branch stacked on another agent branch, or started after an own commit, has none and is not
+# synced). If several do: the default branch, else the one the branch reflog says it was created
+# from, else none (ambiguous: no sync). Of a local ref and its origin ref the strictly newer one
+# counts; no fetch. Prints a full ref.
 base_ref() {
-  local b l r st
+  local b l r st def created cands="" n=0 pick=""
   st="$(start_commit)"; [ -n "$st" ] || return 1
+  def="$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')"
+  created="$(git reflog show --format=%gs "refs/heads/$branch" 2>/dev/null | tail -n 1 |
+             perl -ne 'print $1 if m{^branch: Created from (?:refs/heads/|refs/remotes/origin/|origin/)?(\S+)}')"
   while IFS= read -r b; do
     [ -n "$b" ] && [ "$b" != "$branch" ] || continue
     l="refs/heads/$b"; r="refs/remotes/origin/$b"
@@ -199,23 +203,52 @@ base_ref() {
       if [ "$(git rev-parse "$r")" != "$(git rev-parse "$l")" ] && git merge-base --is-ancestor "$l" "$r" 2>/dev/null; then l="$r"; fi
     elif [ -z "$l" ]; then l="$r"; fi
     [ -n "$l" ] && git merge-base --is-ancestor "$st" "$l" 2>/dev/null || continue
-    echo "$l"; return 0
-  done <<< "$({ git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##'
-                printf 'main\nmaster\n'; cfgq '(.protected_branches // [])[]'; } | awk 'NF && !seen[$0]++')"
+    n=$((n+1)); cands="$cands$b$TAB$l
+"
+    { [ -n "$def" ] && [ "$b" = "$def" ]; } && pick="$l"
+  done <<< "$({ printf '%s\n' "$def"; printf 'main\nmaster\n'; cfgq '(.protected_branches // [])[]'; } | awk 'NF && !seen[$0]++')"
+  [ -n "$pick" ] || [ -z "$created" ] || pick="$(printf '%s' "$cands" | awk -F'\t' -v c="$created" '$1 == c { print $2; exit }')"
+  [ -n "$pick" ] || [ "$n" != 1 ] || pick="$(printf '%s' "$cands" | cut -f2)"
+  [ -n "$pick" ] || return 1
+  echo "$pick"
+}
+# The base's new commits (start..m) were brought in by a rebase or a merge, and none of them was
+# ever part of this branch: in the branch reflog (oldest first), no tip before the first one that
+# contains m shares a commit with m beyond the start commit, and that first tip is a rebase or a
+# merge commit whose first parent lacks m. So moving a ref can never hide own work from the diff.
+# Without a reflog nothing is proven: the start commit stays.
+synced_cleanly() {  # synced_cleanly <start> <m>
+  local s="$1" m="$2" t msg mb
+  while read -r t msg; do
+    [ -n "$t" ] || continue
+    if git merge-base --is-ancestor "$m" "$t" 2>/dev/null; then
+      case "$msg" in
+        rebase*) return 0 ;;
+        merge*|"commit (merge)"*)
+          git rev-parse -q --verify "$t^2" >/dev/null 2>&1 && ! git merge-base --is-ancestor "$m" "$t^1" 2>/dev/null && return 0
+          return 1 ;;
+        *) return 1 ;;
+      esac
+    fi
+    mb="$(git merge-base "$t" "$m" 2>/dev/null)" || continue
+    git merge-base --is-ancestor "$mb" "$s" 2>/dev/null || return 1
+  done <<< "$(git reflog show --format='%H %gs' "refs/heads/$branch" 2>/dev/null | perl -e 'print reverse <STDIN>')"
   return 1
 }
 # After a rebase onto the base or a merge of it, the start commit moves to the new fork point:
 # diff, review size and verify results then cover this branch's own work, not the base's.
-# Only when the base's new commits hold none of this branch's earlier commits (checked against
-# the HEAD the previous ar call saw), so moving a ref can never hide own work from the diff.
-sync_start() {  # sync_start <HEAD seen by the previous ar call>
-  local base s m old="${1:-}"
-  [ -n "$note" ] && [ -f "$note/start-commit" ] && has_head && [ -n "$old" ] || return 0
+sync_start() {
+  local base s m
+  [ -n "$note" ] && [ -f "$note/start-commit" ] && has_head || return 0
   base="$(base_ref)" || return 0
   s="$(start_commit)"; m="$(git merge-base HEAD "$base" 2>/dev/null)" || return 0
   [ -n "$m" ] && [ "$m" != "$s" ] && [ "$m" != "$(git rev-parse HEAD)" ] || return 0
   git merge-base --is-ancestor "$s" "$m" 2>/dev/null || return 0
-  git cat-file -e "$old^{commit}" 2>/dev/null && [ "$(git merge-base "$old" "$m" 2>/dev/null)" = "$s" ] || return 0
+  if ! synced_cleanly "$s" "$m"; then
+    [ -f "$note/sync-refused-$m" ] || { : > "$note/sync-refused-$m"
+      echo "ar: start commit kept: the branch reflog does not show $(short "$base")'s new commits arriving by a rebase or merge, so diff and review still include them" >&2; }
+    return 0
+  fi
   echo "$m" > "$note/start-commit"
   echo "ar: start commit moved to $(git rev-parse --short "$m") (the branch now builds on newer $(short "$base")); verify again" >&2
 }
@@ -938,9 +971,8 @@ cmd_cleanup() {
 
 sub="${1:-next}"; [ $# -gt 0 ] && shift
 # The commit the note last saw: lineage_notes finds renamed branches by it.
-prev_head="$(cat "$note/head" 2>/dev/null)"
 [ -n "$note" ] && [ -f "$note/start-commit" ] && git rev-parse HEAD > "$note/head" 2>/dev/null
-case "$sub" in check|verify|review-prep|review-done|next|status|report) sync_start "$prev_head" ;; esac
+case "$sub" in check|verify|review-prep|review-done|next|status|report) sync_start ;; esac
 case "$sub" in
   start) cmd_start "$@" ;;
   check) cmd_check "$@" ;;

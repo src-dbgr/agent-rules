@@ -27,9 +27,10 @@ without `deliver`:
   change, ask (core step 1). Then `ar verify`: a rebase without conflicts can still break the
   build. `ar` moves the start commit to the new fork point, so diff and review cover your work only.
 
-The base is the branch the work was cut from: the default branch, then `main`, `master`, then the
-other protected branches, whichever first contains the start commit; its `origin` ref when that
-is newer. A branch stacked on another agent branch is not synced. `ar` does not fetch: run
+The base is the branch the work was cut from: the default branch, `main`, `master` or another
+protected branch that contains the start commit (if several do: the default branch, else the one
+the branch was created from); its `origin` ref when that is newer. If `ar` says it kept the start
+commit, the base's changes stay in your diff and review: name that in the report. A branch stacked on another agent branch is not synced. `ar` does not fetch: run
 `git fetch` first if others push to the base.
 
 ## Steps

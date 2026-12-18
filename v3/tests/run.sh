@@ -760,6 +760,35 @@ PY
   git switch -q main && echo c > c.txt && git add c.txt && git commit -q -m c && git switch -q agent/p
   expect 10 "$(arx next)" "sync: behind main, not production"
   grep -q 'git rebase main' "$work/ar.out" && ok || bad "ar next picks production instead of main"
+  # re-review E2: own commits never seen by an ar call, base ref moved over them
+  git switch -q -c agent/e2 main && arx start >/dev/null
+  seq 1 300 > e2big.txt && git add e2big.txt && git commit -q -m e2big
+  echo s > e2small.txt && git add e2small.txt && git commit -q -m e2small
+  git branch -f main HEAD~1 && arx verify >/dev/null
+  expect 10 "$(arx next)" "sync: unseen own commits stay in the review"
+  grep -q 'review required' "$work/ar.out" && ok || bad "moving main over unseen own commits hid them"
+  git branch -f main HEAD~2
+  # own commits brought in by one fast-forward, base moved to the middle one
+  git switch -q -c helper main && for c in 1 2 3; do seq 1 90 | sed "s/^/$c/" > ff$c.txt; git add ff$c.txt; git commit -q -m ff$c; done
+  git switch -q -c agent/ff main && arx start >/dev/null && git merge -q --ff-only helper
+  git branch -f main helper~1 && arx verify >/dev/null
+  expect 10 "$(arx next)" "sync: base moved into a fast-forward of own commits"
+  grep -q 'review required' "$work/ar.out" && ok || bad "a fast-forward of own commits was hidden from the review"
+  git branch -f main helper~3
+  # re-review S: another ar call between the rebase and the next one does not block the move
+  git switch -q -c agent/s8 main && arx start >/dev/null
+  echo s8 > s8.txt && git add s8.txt && git commit -q -m s8 && arx verify >/dev/null
+  git switch -q main && seq 1 300 | sed 's/^/b/' > base300.txt && git add base300.txt && git commit -q -m base300 && git switch -q agent/s8
+  git rebase -q main && arx doctor >/dev/null; arx next >/dev/null; arx verify >/dev/null
+  expect 0 "$(arx next)" "sync: ar doctor between rebase and next"
+  grep -q 'End state: done' "$work/ar.out" && ok || bad "an ar call after the rebase left the base's lines in the review"
+  # re-review F: the reflog's "Created from" decides between main and master; ambiguous → no sync
+  git switch -q -c master main~0 && git switch -q main && echo dm > dm.txt && git add dm.txt && git commit -q -m diverged-main
+  git switch -q -c agent/fm master && arx start >/dev/null
+  echo fm > fm.txt && git add fm.txt && git commit -q -m fm && arx verify >/dev/null
+  git switch -q master && echo nm > nm.txt && git add nm.txt && git commit -q -m new-master && git switch -q agent/fm
+  expect 10 "$(arx next)" "sync: created from master"
+  grep -q 'git rebase master' "$work/ar.out" && ok || bad "ar next does not use the branch the work was created from"
   cd "$work/ar"
 
   # --- review findings (Fable 5.2, 2026-12-14) ---
