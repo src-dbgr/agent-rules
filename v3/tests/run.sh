@@ -701,6 +701,65 @@ PY
   git switch -q agent/s1 && git branch -f main origin/main~1
   expect 10 "$(arx next)" "sync: behind origin/main"
   grep -q 'origin/main' "$work/ar.out" && ok || bad "ar next does not use the newer origin/main"
+  git branch -f main origin/main
+  # review (Fable 5.2, 2026-12-18) 1: moving the base ref over own commits hides nothing
+  git switch -q -c agent/s2 main && arx start >/dev/null
+  s2note="$(git rev-parse --git-common-dir)/agent-rules/branch/agent/s2"; s2start="$(cat "$s2note/start-commit")"
+  mkdir -p tests && echo t > tests/x_test.sh && git add tests && git commit -q -m t
+  arx start --new >/dev/null; s2start="$(cat "$s2note/start-commit")"
+  seq 1 300 > big.txt && git rm -q tests/x_test.sh && git add big.txt && git commit -q -m big
+  echo small > small.txt && git add small.txt && git commit -q -m small
+  arx next >/dev/null
+  git branch -f main HEAD~1
+  arx verify >/dev/null
+  expect 10 "$(arx next)" "sync: a moved base ref does not skip the review"
+  grep -q 'review required' "$work/ar.out" && ok || bad "moving main over own commits hid them from the review"
+  [ "$(cat "$s2note/start-commit")" = "$s2start" ] && ok || bad "start commit moved over own commits"
+  git branch -f main origin/main
+  # 2: a branch already merged into the base is not asked to rebase
+  git switch -q -c agent/s3 main && arx start >/dev/null
+  echo s3 > s3.txt && git add s3.txt && git commit -q -m s3 && arx verify >/dev/null
+  git branch -f main agent/s3
+  git switch -q main && seq 1 300 > other.txt && git add other.txt && git commit -q -m other300 && git switch -q agent/s3
+  expect 0 "$(arx next)" "sync: a merged branch finishes without a rebase"
+  grep -q 'End state: done' "$work/ar.out" && ok || bad "a merged branch is asked to rebase or review"
+  # 3: a branch stacked on another agent branch is not synced with main
+  git switch -q -c agent/s4 agent/s3 && echo s4 > s4.txt && git add s4.txt && git commit -q -m s4
+  git switch -q -c agent/s5 && arx start >/dev/null
+  echo s5 > s5.txt && git add s5.txt && git commit -q -m s5 && arx verify >/dev/null
+  git switch -q main && echo more > more.txt && git add more.txt && git commit -q -m more && git switch -q agent/s5
+  expect 0 "$(arx next)" "sync: a stacked branch is not synced with main"
+  # 5: a review survives merging the base in, as long as the own work did not change
+  git switch -q -c agent/s6 main && arx start >/dev/null
+  seq 1 250 | sed 's/^/r/' > rev.txt && git add rev.txt && git commit -q -m rev && arx verify >/dev/null
+  expect 10 "$(arx next)" "sync: 250 lines need a review"
+  arx review-prep >/dev/null; arx review-done >/dev/null
+  git push -q -u origin agent/s6 2>/dev/null
+  git switch -q main && seq 1 100 | sed 's/^/m/' > base100.txt && git add base100.txt && git commit -q -m base100 && git switch -q agent/s6
+  expect 10 "$(arx next)" "sync: pushed and behind"
+  git merge -q -m "merge main" main >/dev/null 2>&1
+  arx verify >/dev/null
+  expect 0 "$(arx next)" "sync: the review still counts after merging the base"
+  echo changed >> rev.txt && seq 1 60 >> rev.txt && git commit -q -am more60 && arx verify >/dev/null
+  expect 10 "$(arx next)" "sync: 60 more own lines after the review need a new one"
+  # cherry-pick in progress is named
+  git switch -q -c agent/s7 main && arx start >/dev/null
+  printf 'x\n' > cp.txt && git add cp.txt && git commit -q -m cp1
+  git switch -q main && printf 'y\n' > cp.txt && git add cp.txt && git commit -q -m cp2 && git switch -q agent/s7
+  git cherry-pick main >/dev/null 2>&1
+  expect 10 "$(arx next)" "sync: cherry-pick in progress"
+  grep -q 'cherry-pick is in progress' "$work/ar.out" && ok || bad "ar next does not name the cherry-pick in progress"
+  git cherry-pick --abort
+  # 4: the default branch wins over an earlier protected branch the work was not cut from
+  git init -q -b main "$work/sync2" && cd "$work/sync2" && git config core.hooksPath /dev/null
+  printf '{ "rules_version": "3.4.0", "check": "true", "protected_branches": ["production", "main"] }\n' > .agent-rules.json
+  printf 'tmp/\n' > .gitignore && echo a > a.txt && git add -A && git commit -q -m init && git branch production
+  echo b > b.txt && git add b.txt && git commit -q -m b
+  git switch -q -c agent/p && arx start >/dev/null; accept_tty >/dev/null 2>&1
+  echo p > p.txt && git add p.txt && git commit -q -m p && arx verify >/dev/null
+  git switch -q main && echo c > c.txt && git add c.txt && git commit -q -m c && git switch -q agent/p
+  expect 10 "$(arx next)" "sync: behind main, not production"
+  grep -q 'git rebase main' "$work/ar.out" && ok || bad "ar next picks production instead of main"
   cd "$work/ar"
 
   # --- review findings (Fable 5.2, 2026-12-14) ---

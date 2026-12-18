@@ -182,30 +182,40 @@ judge() {  # judge <kind> <key> <name> <timeout> <cmd>
 
 # --- base branch: the work is brought up to date with it before it finishes -------------------
 short() { git rev-parse --abbrev-ref "$1" 2>/dev/null || echo "$1"; }
-# The branch this work merges into: the first protected branch (config order, then main, master)
-# that shares history with HEAD and is not the current branch; its origin ref when that is
-# strictly newer (no fetch: what was fetched last counts). Prints a full ref.
+# The branch this work merges into: the default branch (origin/HEAD), then main, master, then the
+# other protected branches — the first that contains the start commit, i.e. the branch the work
+# was cut from (a branch stacked on another agent branch, or started after an own commit, has
+# none and is not synced). Of a local ref and its origin ref the strictly newer one counts; no
+# fetch. Prints a full ref.
 base_ref() {
-  local b l r
+  local b l r st
+  st="$(start_commit)"; [ -n "$st" ] || return 1
   while IFS= read -r b; do
     [ -n "$b" ] && [ "$b" != "$branch" ] || continue
     l="refs/heads/$b"; r="refs/remotes/origin/$b"
-    git show-ref --verify -q "$l" && git merge-base HEAD "$l" >/dev/null 2>&1 || continue
-    if git show-ref --verify -q "$r" && [ "$(git rev-parse "$r")" != "$(git rev-parse "$l")" ] &&
-       git merge-base --is-ancestor "$l" "$r" 2>/dev/null; then echo "$r"; else echo "$l"; fi
-    return 0
-  done <<< "$(cfgq '(.protected_branches // [])[]'; printf 'main\nmaster\n')"
+    git show-ref --verify -q "$l" || l=""
+    git show-ref --verify -q "$r" || r=""
+    if [ -n "$l" ] && [ -n "$r" ]; then
+      if [ "$(git rev-parse "$r")" != "$(git rev-parse "$l")" ] && git merge-base --is-ancestor "$l" "$r" 2>/dev/null; then l="$r"; fi
+    elif [ -z "$l" ]; then l="$r"; fi
+    [ -n "$l" ] && git merge-base --is-ancestor "$st" "$l" 2>/dev/null || continue
+    echo "$l"; return 0
+  done <<< "$({ git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##'
+                printf 'main\nmaster\n'; cfgq '(.protected_branches // [])[]'; } | awk 'NF && !seen[$0]++')"
   return 1
 }
 # After a rebase onto the base or a merge of it, the start commit moves to the new fork point:
 # diff, review size and verify results then cover this branch's own work, not the base's.
-sync_start() {
-  local base s m
-  [ -n "$note" ] && [ -f "$note/start-commit" ] && has_head || return 0
+# Only when the base's new commits hold none of this branch's earlier commits (checked against
+# the HEAD the previous ar call saw), so moving a ref can never hide own work from the diff.
+sync_start() {  # sync_start <HEAD seen by the previous ar call>
+  local base s m old="${1:-}"
+  [ -n "$note" ] && [ -f "$note/start-commit" ] && has_head && [ -n "$old" ] || return 0
   base="$(base_ref)" || return 0
   s="$(start_commit)"; m="$(git merge-base HEAD "$base" 2>/dev/null)" || return 0
   [ -n "$m" ] && [ "$m" != "$s" ] && [ "$m" != "$(git rev-parse HEAD)" ] || return 0
   git merge-base --is-ancestor "$s" "$m" 2>/dev/null || return 0
+  git cat-file -e "$old^{commit}" 2>/dev/null && [ "$(git merge-base "$old" "$m" 2>/dev/null)" = "$s" ] || return 0
   echo "$m" > "$note/start-commit"
   echo "ar: start commit moved to $(git rev-parse --short "$m") (the branch now builds on newer $(short "$base")); verify again" >&2
 }
@@ -395,10 +405,24 @@ numstat_lines() {  # numstat_lines <from> [<to>]
 diff_lines() { numstat_lines "$(start_commit)" HEAD; }
 deleted_tests() { git diff --diff-filter=D --name-only "$(start_commit)" HEAD -- . 2>/dev/null | grep -E "$TESTS_RE" || true; }
 review_needed() { [ "$(class)" = risky ] || [ "$(diff_lines)" -gt 200 ]; }
+# The branch's own diff, normalised (no index lines, no hunk positions) to compare it across a
+# sync with the base.
+own_patch() {
+  git diff "$1" "$2" -- . "${LOCKS[@]}" ':(exclude)PLAN.md' ':(exclude)PROGRESS.md' ':(exclude)tmp' 2>/dev/null |
+    perl -ne 'next if /^index /; s/^@@ [^@]* @@/@@/; print'
+}
 # A review counts for the commit it was recorded at, plus at most 50 changed lines after it.
+# If the start commit moved since (sync with the base), the own diff at the review is compared
+# with the own diff now: the base's changes do not count, rewritten history does not void it.
 review_current() {
-  local r; r="$(cat "$note/reviewed" 2>/dev/null)"
-  [ -n "$r" ] && git merge-base --is-ancestor "$r" HEAD 2>/dev/null && [ "$(numstat_lines "$r" HEAD)" -le 50 ]
+  local r rs; r="$(cat "$note/reviewed" 2>/dev/null)"; [ -n "$r" ] || return 1
+  rs="$(cat "$note/reviewed-start" 2>/dev/null)"
+  if [ -z "$rs" ] || [ "$rs" = "$(start_commit)" ]; then
+    git merge-base --is-ancestor "$r" HEAD 2>/dev/null && [ "$(numstat_lines "$r" HEAD)" -le 50 ]
+    return
+  fi
+  git cat-file -e "$r^{commit}" 2>/dev/null && git cat-file -e "$rs^{commit}" 2>/dev/null || return 1
+  [ "$(diff <(own_patch "$rs" "$r") <(own_patch "$(start_commit)" HEAD) | grep -c '^[<>]')" -le 50 ]
 }
 
 # Plan approval (core step 4). PLAN.md may carry exactly one approval, on its first line:
@@ -485,7 +509,7 @@ cmd_review_done() {
     "") [ "$(cat tmp/review/MODE 2>/dev/null)" != plan ] || die "review-done: tmp/review/ holds a plan review — record it with ar review-done --plan approve|user; for the code review run ar review-prep first" ;;
     *) die "review-done: unknown argument $1 (ar review-done [--plan approve|user])" ;;
   esac
-  git rev-parse HEAD > "$note/reviewed"; echo "Review recorded for $(git rev-parse --short HEAD)."
+  git rev-parse HEAD > "$note/reviewed"; start_commit > "$note/reviewed-start"; echo "Review recorded for $(git rev-parse --short HEAD)."
 }
 
 # --- next -----------------------------------------------------------------------------------
@@ -497,10 +521,15 @@ cmd_next() {
   [ $cfg_ok -eq 1 ] || wait_user "not done" ".agent-rules.json is not valid JSON; the user must fix it (ar doctor). Name it under \"Open items\"."
   entries_ok 2>/dev/null || wait_user "not done" "invariants in .agent-rules.json are malformed (ar doctor); the user must fix them. Name it under \"Open items\"."
   local gd; gd="$(git rev-parse --git-dir 2>/dev/null)"
+  [ -f "$gd/rebase-apply/applying" ] &&
+    act "git am is in progress: resolve the conflicts, git add <files>, git am --continue (or git am --abort to go back), then ar verify"
   { [ -d "$gd/rebase-merge" ] || [ -d "$gd/rebase-apply" ]; } &&
     act "a rebase is in progress: resolve the conflicts, git add <files>, git rebase --continue (or git rebase --abort to go back), then ar verify"
-  git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 &&
-    act "a merge is in progress: resolve the conflicts, git add <files>, git commit (or git merge --abort to go back), then ar verify"
+  local op
+  for op in merge:MERGE_HEAD cherry-pick:CHERRY_PICK_HEAD revert:REVERT_HEAD; do
+    git rev-parse -q --verify "${op#*:}" >/dev/null 2>&1 &&
+      act "a ${op%%:*} is in progress: resolve the conflicts, git add <files>, git $([ "${op%%:*}" = merge ] && echo commit || echo "${op%%:*} --continue") (or git ${op%%:*} --abort to go back), then ar verify"
+  done
   [ -n "$branch" ] || act "detached HEAD — switch to a working branch (git switch -c agent/<topic>)"
   has_head || act "the branch has no commit yet — make an initial commit"
   if [ -z "$note" ] || [ ! -f "$note/start-commit" ]; then
@@ -554,8 +583,9 @@ cmd_next() {
   local base behind own unpushed
   if base="$(base_ref)"; then
     behind="$(git rev-list --count "HEAD..$base" 2>/dev/null || echo 0)"
-    if [ "${behind:-0}" -gt 0 ]; then
-      own="$(git rev-list --count "$base..HEAD" 2>/dev/null || echo 0)"
+    own="$(git rev-list --count "$base..HEAD" 2>/dev/null || echo 0)"
+    # own = 0: everything is already part of the base (merged); nothing to bring up to date
+    if [ "${behind:-0}" -gt 0 ] && [ "${own:-0}" -gt 0 ]; then
       unpushed="$(git rev-list --count "$base..HEAD" --not --remotes 2>/dev/null || echo 0)"
       if [ "$own" = "$unpushed" ]; then
         act "the branch is $behind commit(s) behind $(short "$base"): git rebase $(short "$base") (nothing of it is pushed yet, so no force push is needed), resolve conflicts, then ar verify"
@@ -908,8 +938,9 @@ cmd_cleanup() {
 
 sub="${1:-next}"; [ $# -gt 0 ] && shift
 # The commit the note last saw: lineage_notes finds renamed branches by it.
+prev_head="$(cat "$note/head" 2>/dev/null)"
 [ -n "$note" ] && [ -f "$note/start-commit" ] && git rev-parse HEAD > "$note/head" 2>/dev/null
-case "$sub" in check|verify|review-prep|review-done|next|status|report) sync_start ;; esac
+case "$sub" in check|verify|review-prep|review-done|next|status|report) sync_start "$prev_head" ;; esac
 case "$sub" in
   start) cmd_start "$@" ;;
   check) cmd_check "$@" ;;
