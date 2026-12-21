@@ -9,8 +9,12 @@ Versionierung semantisch (MAJOR.MINOR.PATCH) auf das Gesetzbuch als Ganzes.
 
 ## Inhalt
 
-- v3: [3.3.0](#v3-330--2026-12-17), [3.2.0](#v3-320--2026-12-14), [3.1.0](#v3-310--2026-12-14), [3.0.1](#v3-301--2026-12-06), [3.0.0](#v3-300--2026-12-05)
+- v3: [3.4.0](#v3-340--2026-12-18), [3.3.0](#v3-330--2026-12-17), [3.2.0](#v3-320--2026-12-14), [3.1.0](#v3-310--2026-12-14), [3.0.1](#v3-301--2026-12-06), [3.0.0](#v3-300--2026-12-05)
 - v2 and older: from [2.1.2](#212--2026-09-10) down to [1.0.0](#100--basis)
+
+## v3 3.4.0 — 2026-12-18
+
+- `ar next` now asks to bring the branch up to date with its base before it finishes, so conflicts are resolved and checked by the agent, not at merge time: `git rebase <base>` while nothing of the branch is pushed (no force push needed), `git merge <base>` once it is. The base is, among the default branch (origin/HEAD), main, master and the other protected branches, the one that contains the start commit; if several do, the default branch, else the one the branch was created from (reflog), else none. Stacked branches are left alone; the `origin` ref counts when strictly newer (no fetch); a branch already part of its base is not asked. A rebase, merge, `git am`, cherry-pick or revert in progress is named first. Afterwards the start commit moves to the new fork point, so diff, review size and verify results cover the branch's own work — but only if the branch reflog (reaching back to `ar start`) shows them arriving by a rebase or a merge commit, no earlier tip of the branch shares a commit with them, and the base itself moved only by merges, pulls or empty commits (origin ref: fetch, pull, push); otherwise the start commit stays and the base's changes remain in diff and review. Known gap: own work merged into the local base from another branch. The start commit is part of the tree fingerprint now, which makes `ar verify` run again on the new base; a recorded review stays current across the sync while the own diff changed by at most 50 lines. Skill `deliver` describes the step. Three rounds of independent review (Claude Fable 5.2) found four ways to a false *done* through a moved base ref or reflog, and six further issues; all fixed and tested (505 cases). Update by running `v3/install.sh` again; verify results recorded by 3.3.x count again after one `ar verify`.
 
 ## v3 3.3.0 — 2026-12-17
 
