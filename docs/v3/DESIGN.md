@@ -1,6 +1,6 @@
 # agent-rules v3 — design
 
-> Status: **released as 3.0.0** (2026-12-05), current 3.4.0 (2026-12-18; 3.1.0 closed loop: `ar`, §5.5; 3.2.0 `plan_approval`; 3.3.0 `ar cleanup`; 3.4.0 up to date with the base); v3 is the current version, v2 (2.1.2) is legacy.
+> Status: **released as 3.0.0** (2026-12-05), current 3.5.0 (2026-12-23; 3.1.0 closed loop: `ar`, §5.5; 3.2.0 `plan_approval`; 3.3.0 `ar cleanup`; 3.4.0 up to date with the base; 3.5.0 standing orders); v3 is the current version, v2 (2.1.2) is legacy.
 > As of: 2026-12-14, revision 5.0.
 >
 > **Division of documents:** What an agent is to do is stated **only** in
@@ -20,7 +20,7 @@ Key finding: the incident arose from a **false "done"** — all gates green, yet
 
 ## 2. Guiding principles
 
-1. Solo is the normal case; sub-agents only with a reason.
+1. Dependent work is done solo; independent parts run in parallel, each writer in its own worktree.
 2. The core contains only what the agent cannot find out itself.
 3. Evidence via product properties: `check` and invariants as executable commands.
 4. Enforcement in layers, honestly named. **On the current GitHub plan there is no
@@ -186,7 +186,7 @@ Core step 2 checks risk before visibility, so that a behaviour-neutral refactori
   "check": "npm run check",
   "check_timeout_s": 300,
   "protected_branches": ["main"],
-  "deliver": {"push": false, "pull_request": false},
+  "deliver": {"push": true, "pull_request": true},
   "invariants": [
     {"name": "first-open-p95", "cmd": "npm run perf:first-open", "timeout_s": 600, "when": ["perf", "ui"]},
     {"name": "critical-paths", "cmd": "npx playwright test e2e/critical", "when": ["ui"]}
@@ -194,7 +194,7 @@ Core step 2 checks risk before visibility, so that a behaviour-neutral refactori
 }
 ```
 
-What counts is the exit code of `cmd`; thresholds live in the command itself. An invariant without `when` always runs. `deliver` is the place where a project can permanently require push or pull request (core step 7).
+What counts is the exit code of `cmd`; thresholds live in the command itself. An invariant without `when` always runs. `deliver` is the place where a project can permanently require push or pull request (core step 7). New installs in a repository with a remote set both to true (3.5.0); without a remote `ar next` skips delivery; a config without `deliver` still means false.
 
 ## 8. Distribution and load path
 
@@ -249,6 +249,7 @@ Load path Claude Code (according to the docs): if `CLAUDE.md` or `CLAUDE.local.m
 - **Rev. 5.2 (2026-12-17):** 3.3.0 `ar cleanup` (§5.5). An independent review (Claude Fable 5.2) reproduced deletion of a branch under rebase or bisect, of long-lived branches trailing main (locally and on GitHub), of live notes nested below a removed one, of a worktree through numeric name matching (`1.1`/`1.10`) and of ignored files in a removed worktree, plus fresh branches, inherited notes, bases of stacked PRs and the GitHub Enterprise host; all fixed with tests (460 cases).
 - **Rev. 5.3 (2026-12-18):** 3.4.0 up to date with the base (§5.5): `ar next` asks for `git rebase` (not pushed) or `git merge` (pushed) when the branch is behind its base, leads through a rebase or merge in progress, and moves the start commit to the new fork point; the start commit is now part of the tree fingerprint, otherwise the same diff on a newer base would keep an old verify result (found by the new tests). An independent review (Claude Fable 5.2) reproduced a false *done* by moving the base ref over own commits (review and deleted-test warning skipped), a rebase demanded of an already merged branch, stacked branches polluted with the base's changes, the wrong base with `protected_branches` order or a diverged `main`, every sync voiding the review, and `git am`/cherry-pick/revert not named; a re-review found that the first fix (comparing with the HEAD of the previous `ar` call) still missed own commits made between two `ar` calls and got stuck after an unrelated `ar` call, and that a diverged `main` still won over `master`: replaced by the branch reflog. A third round broke that with own commits placed on the local base (a commit there, or `branch -f`) and with an expired branch reflog: now the base's reflog is checked too and the branch reflog must reach back to `ar start`. All fixed and tested, each new case fails on the version before it. Known gap (listed in the tests): own work committed on another branch and merged into the local base, or a forged reflog message (`git update-ref -m`), still passes — locally such work cannot be told apart from another session's merged work. Known gap, older than 3.4.0: files git treats as binary count toward neither review size nor drift. Prompted by a comparison with the blog post on parallel coding agents (conflicts resolved and checked before the merge, not at merge time). 505 cases.
 - **Rev. 5.1 (2026-12-14):** 3.2.0 `plan_approval` (decision 7). A pilot measurement in an isolated harness (5 tasks, 1 run per arm) found no outcome difference between no rules and v3 on small, clear tasks and a cost overhead of about 28%; the largest wait in autonomous runs is the user's plan approval on *risky* tasks, which `"reviewer"` replaces by a plan review.
+- **Rev. 5.4 (2026-12-23):** 3.5.0 standing orders (decision 8).
 - **Check procedure:** every directive of the core is checked against all others and against §5–§9;
   touch points and scenarios are in [`CONSISTENCY.md`](CONSISTENCY.md), followed by an
   independent review only for contradictions. Details of earlier revisions: git history
@@ -269,8 +270,9 @@ Decided on 2026-12-01:
    no node graph, its termination follows from end states, the three-attempt rule and bounded hook
    blocks; deterministic hook logic is covered by a decision-matrix test in `v3/tests/run.sh` instead.
 5. **Release before measurement** (2026-12-05): v3 is released as the normative 3.0.0 by owner decision before the paid evals ran. The evals (§9) now serve as evidence; if they show v3 worse than v2, the next release revises v3.
-6. **Taken from Kent C. Dodds' setup, and left out** (2026-12-14): taken — next-step oracle (`ar next`), one verify command with a tree fingerprint (`ar verify`, green cache), checkers whose message carries the fix (`ar doctor`, hook messages, core "Project knowledge"), decision records as a veto list (skill `decide`), door and cleanup fields, proving behaviour in the running app (skill `testing`). Left out — a primitives catalog and risk-tiered auto-merge: they pay off at his scale (one person, ~1.5 M lines), not for the small repositories v3 serves; merging stays the user's.
+6. **Taken from Kent C. Dodds' setup, and left out** (2026-12-14): taken — next-step oracle (`ar next`), one verify command with a tree fingerprint (`ar verify`, green cache), checkers whose message carries the fix (`ar doctor`, hook messages, core "Project knowledge"), decision records as a veto list (skill `decide`), door and cleanup fields, proving behaviour in the running app (skill `testing`). Left out — a primitives catalog and risk-tiered auto-merge: they pay off at his scale (one person, ~1.5 M lines), not for the small repositories v3 serves; merging stays the user's (since 3.5.0 also by their standing order, decision 8).
 7. **Plan approval by review** (2026-12-14): `plan_approval: "reviewer"` lets the read-only `reviewer` approve a *risky* plan, because in autonomous runs the user's approval was the main wait. Trade-off: a sceptical second reader instead of the owner; anything the user must decide (core "Only when ordered", deletion, breaking change) stays with the user, and the approval is bound to the hash of exactly the plan the reviewer read (only the first line may carry an approval). Default stays `"user"`.
+8. **Standing orders and parallel by default** (2026-12-23): in two months of the owner's sessions about a third of the messages were bare approvals. A standing order in the user's own `~/.claude/CLAUDE.md` now counts as an order; text in a repository never does, because anyone who can commit could write it. "Never" and all hooks are unchanged. Independent parts run at once, each writer in its own worktree; an open question stops only the work that depends on it.
 
 ## 13. Comparison with widely used rule sets (Dec. 2026)
 

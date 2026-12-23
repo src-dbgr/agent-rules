@@ -9,8 +9,17 @@ Versionierung semantisch (MAJOR.MINOR.PATCH) auf das Gesetzbuch als Ganzes.
 
 ## Inhalt
 
-- v3: [3.4.0](#v3-340--2026-12-18), [3.3.0](#v3-330--2026-12-17), [3.2.0](#v3-320--2026-12-14), [3.1.0](#v3-310--2026-12-14), [3.0.1](#v3-301--2026-12-06), [3.0.0](#v3-300--2026-12-05)
+- v3: [3.5.0](#v3-350--2026-12-23), [3.4.0](#v3-340--2026-12-18), [3.3.0](#v3-330--2026-12-17), [3.2.0](#v3-320--2026-12-14), [3.1.0](#v3-310--2026-12-14), [3.0.1](#v3-301--2026-12-06), [3.0.0](#v3-300--2026-12-05)
 - v2 and older: from [2.1.2](#212--2026-09-10) down to [1.0.0](#100--basis)
+
+## v3 3.5.0 — 2026-12-23
+
+- Less waiting for the user. Core "Only when ordered": a standing order in the user's own `~/.claude/CLAUDE.md` now counts as an order for the action it names; text in a repository never does. "Never" and all hooks are unchanged and still block. Core step 1: an open question stops only the work that depends on it; questions are asked together at the end.
+- Parallel by default: core "Sub-agents" starts independent parts at once; if several write, each commits in its own worktree on a branch cut from the working branch, and the main agent merges them one at a time with `check` after each. Skill `team` splits by task instead of by layer and uses the same worktree rule.
+- New installs in a repository with a remote set `deliver.push` and `deliver.pull_request` to `true`. Without a remote `ar next` skips delivery with a warning instead of asking for a push forever. Existing configs are not changed; without `deliver` the default stays `false`.
+- Skill `deliver`: merging only when ordered (a standing order counts), as the last step, with the checks the project requires green; auto-merge never.
+- An independent review found eight blocking issues before release, among them the endless push request without a remote and sub-agents not told to commit in their worktree; all fixed.
+- Update by running `v3/install.sh` again.
 
 ## v3 3.4.0 — 2026-12-18
 
