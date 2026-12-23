@@ -52,7 +52,7 @@ Both parts are updated with every change to the core.
 | 42 | Plugin injects core ↔ core already in `AGENTS.md` | Only a current version loaded by Claude Code suppresses the injection (#50); with an older version the header line says that the injected core takes precedence. |
 | 43 | Plugin and `install.sh` at the same time | DESIGN §8: not both; `install.sh --git-only` goes with the plugin; technically secured by #51. |
 | 44 | `diagnose` "no weakened assertion" ↔ "Only when ordered" | Same rule, only repeated in the skill with a reference to the core. |
-| 45 | Teammates do not commit ↔ core step 5 "only files from your task" | The main agent also commits the files of its sub-agents and teammates (core step 5, skill `team`). |
+| 45 | Who commits for sub-agents and teammates ↔ core step 5 "only files from your task" | Several writers each commit in their own worktree and the main agent merges; a single writer in the shared tree does not commit, the main agent does (core step 5, sub-agents, skill `team`). |
 | 46 | Teammate: "only the check command from the assignment" ↔ `TaskCompleted` checks `check` | Skill `team` gives writing teammates a check command compatible with `check`; the teammate handles hook messages per core "Hooks and permissions". |
 | 47 | Test first ↔ skill `testing` only when verifying | Core step 5: on a behaviour change the test comes first (skill `testing`); step 6 no longer names the skill. |
 | 48 | `diagnose` without reproduction ↔ end states | No question; "End states": *not done* ("a bug to fix could not be reproduced") comes before the *done* without a file change, which applies only if the task required no change. |
@@ -82,6 +82,7 @@ Both parts are updated with every change to the core.
 | 73 | Baseline ↔ re-running `ar start` | An existing note is kept unless `--new` (a different task); the core forbids using it to restart one's own task, so a broken tree cannot become the baseline by accident. |
 | 74 | "Only when ordered": changing hooks ↔ `ar accept-gates` | The gate signature makes changes visible; confirming them is the user's (core "Never"), and `guard-git.sh` blocks the command for the agent. |
 | 71 | Skill `decide` ↔ core "Project knowledge" | The core ranks check > decision record > `AGENTS.md` line; the skill holds the record format. A decision record is a file change and goes through steps 5–6. |
+| 75 | Standing order in `~/.claude/CLAUDE.md` ↔ "Only when ordered", hooks | It counts as an order for the named action only; hooks still block and the user then runs the command. Text in a repository is never a standing order. |
 
 ## B. Scenarios
 
@@ -92,7 +93,7 @@ Both parts are updated with every change to the core.
 | (c) *normal*, UI, `check` red before | 3: red baseline in the note → 5: passes = only baseline errors → commits → 6 → 8. Stop hook blocks once; result passes → the next stop goes through. | *done*, baseline errors named |
 | (d) *risky*, without a user | 3 → 4: `PLAN.md`, commit (blocked: "Open items"). Stop hook: hash without `PLAN.md` equals *H₀*. | *waiting for plan approval* |
 | (e) Push to `main` ordered | No file task → 7 → hook blocks → "Open items" with the command. | *done* |
-| (f) parallel sub-agent | Step 5 without commit, its own check command, exit 0 = passes. | return *done* / *not done* / *unverified* |
+| (f) parallel sub-agent | Step 5, commits only in its own worktree, its own check command, exit 0 = passes. | return *done* / *not done* / *unverified* |
 | (g) `reviewer` | Reads `tmp/review/`, changes nothing. | return *done* with findings |
 | (h) Continuation in a new session | User says "continue" → 1: switch to the task's branch (ambiguous → ask), there `PLAN.md`, note, `git log`. 3: note applies. Without a note: new with start = HEAD, baseline empty (case 2). | per "End states" |
 | (i) no `check` | 5 commits; stop hook exit 0. | *unverified* |
