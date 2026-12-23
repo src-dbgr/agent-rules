@@ -32,7 +32,7 @@ teams.
 
 ## Set up
 
-1. Three to five teammates. One spawn assignment per teammate that starts with "You are a
+1. Three to five teammates, at most three of them writing. One spawn assignment per teammate that starts with "You are a
    teammate." (core, sub-agents), with goal, allowed scope (files), check command, output
    format, done criterion. Teammates do not inherit your context — everything needed is in the
    assignment.

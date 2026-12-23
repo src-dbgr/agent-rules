@@ -33,8 +33,8 @@ Both parts are updated with every change to the core.
 | 23 | Branch ↔ `PLAN.md` | Branch and branch note in step 3, before any writing. |
 | 24 | Review findings | Fix (counts as an attempt) or justified under "Open items"; otherwise *not done*. |
 | 25 | `check` fails in step 6 | Step 6 refers to step 5. |
-| 26 | Sub-agent ↔ workflow | Only step 5 without commit, only its own check command, *passes* = exit 0; three return states. |
-| 27 | Mandatory review ↔ "sub-agents only with a reason" | Review is one of the reasons. |
+| 26 | Sub-agent ↔ workflow | Only step 5, committing only in its own worktree, only its own check command, *passes* = exit 0; three return states. |
+| 27 | Mandatory review ↔ "do dependent or small steps yourself" | Review is named as its own use of sub-agents. |
 | 28 | `reviewer` without shell | Changes nothing; the main agent puts the diff and `check` output under `tmp/review/` (core step 6, skill `team`); `tmp/` is gitignored where `install.sh` ran. |
 | 29 | Permission rules | Core "Hooks and permissions" applies to hooks and to permission rules set by the user; `install.sh` sets no deny rule itself. |
 | 30 | DESIGN describes agent behaviour | No; §4 and §5 refer to core sections (step 5, "Terms", "End states", "Hooks and permissions"). |

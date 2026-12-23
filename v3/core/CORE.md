@@ -69,8 +69,8 @@ missing, do its steps by hand.
    `reviewer` when the class is *risky* or more than 200 lines changed (`ar review-prep` puts
    diff and check output into `tmp/review/`); fix each finding (as in step 5) or list it with
    a reason under "Open items", then `ar review-done`.
-7. **Deliver.** Push the working branch and open a pull request only if the task or `deliver`
-   requires it (skill `deliver`; `ar next` asks for it).
+7. **Deliver.** Push the working branch and open a pull request only if the task, a standing
+   order or `deliver` requires it (skill `deliver`).
 8. **Finish** with exactly one end state, written as `End state: <name>`, and a report:
    changes, commands run with exit codes (`ar report`), assumptions, "Open items" (incl. every
    blocked action). The Stop hook compares a claimed *done* with `ar next`.
@@ -122,19 +122,18 @@ the report. If a hook blocks it, the user runs it:
 - Release, publishing, deployment, store submission.
 - Deleting, skipping or weakening tests; loosening invariants.
 - Changing installed hooks (`.githooks/`, `.claude/hooks/`, `.claude/agent-rules/`, hook
-  entries in `.claude/settings.json`) or `.agent-rules.json`.
+  entries in `.claude/settings.json`) or `.agent-rules.json`; writing a standing order.
 
 ## Sub-agents
 
-Start independent parts at once as sub-agents; also use them for noisy work whose result is all you
-need and for an unbiased look (review). Do dependent or small steps yourself. Each assignment names
-goal, allowed scope, output format, done criterion and, if it is to change files, a check command.
-No two write to the same files; several writers each commit in their own worktree on a branch cut
-from yours; merge one at a time, `check` after each. Agent teams only if the user asks (skill
-`team`).
+Start independent parts at once as sub-agents; also use them for noisy work and unbiased review. Do
+dependent or small steps yourself. Each assignment names goal, allowed scope, output format, done
+criterion and, if it is to change files, a check command. No two write to the same files; several
+writers each commit in their own worktree (`git worktree add … -b <part> <your branch>`); merge one
+at a time, `check` after each. Agent teams only if the user asks (skill `team`).
 
 **If you are a sub-agent or teammate** (your assignment says so): do only your assignment. If you
-are to change files, step 5 applies, committing only in your own worktree; run only your
+are to change files, step 5 applies, committing only if you have your own worktree; run only your
 assignment's check command, and "passes" means exit 0 for you. Instead of step 8 return one result:
 *done*; *not done* (after three attempts, on errors outside your assignment, or with an open
 question); *unverified* (you changed files, but the check command did not run or there is none).

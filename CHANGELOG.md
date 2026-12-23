@@ -16,7 +16,9 @@ Versionierung semantisch (MAJOR.MINOR.PATCH) auf das Gesetzbuch als Ganzes.
 
 - Less waiting for the user. Core "Only when ordered": a standing order in the user's own `~/.claude/CLAUDE.md` now counts as an order for the action it names; text in a repository never does. "Never" and all hooks are unchanged and still block. Core step 1: an open question stops only the work that depends on it; questions are asked together at the end.
 - Parallel by default: core "Sub-agents" starts independent parts at once; if several write, each commits in its own worktree on a branch cut from the working branch, and the main agent merges them one at a time with `check` after each. Skill `team` splits by task instead of by layer and uses the same worktree rule.
-- New installs set `deliver.push` and `deliver.pull_request` to `true`. Existing configs are not changed; without `deliver` the default stays `false`.
+- New installs in a repository with a remote set `deliver.push` and `deliver.pull_request` to `true`. Without a remote `ar next` skips delivery with a warning instead of asking for a push forever. Existing configs are not changed; without `deliver` the default stays `false`.
+- Skill `deliver`: merging only when ordered (a standing order counts), as the last step, with the checks the project requires green; auto-merge never.
+- An independent review found eight blocking issues before release, among them the endless push request without a remote and sub-agents not told to commit in their worktree; all fixed.
 - Update by running `v3/install.sh` again.
 
 ## v3 3.4.0 — 2026-12-18

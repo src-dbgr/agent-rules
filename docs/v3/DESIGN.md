@@ -194,7 +194,7 @@ Core step 2 checks risk before visibility, so that a behaviour-neutral refactori
 }
 ```
 
-What counts is the exit code of `cmd`; thresholds live in the command itself. An invariant without `when` always runs. `deliver` is the place where a project can permanently require push or pull request (core step 7). New installs set both to true (3.5.0); a config without `deliver` still means false.
+What counts is the exit code of `cmd`; thresholds live in the command itself. An invariant without `when` always runs. `deliver` is the place where a project can permanently require push or pull request (core step 7). New installs in a repository with a remote set both to true (3.5.0); without a remote `ar next` skips delivery; a config without `deliver` still means false.
 
 ## 8. Distribution and load path
 
@@ -270,7 +270,7 @@ Decided on 2026-12-01:
    no node graph, its termination follows from end states, the three-attempt rule and bounded hook
    blocks; deterministic hook logic is covered by a decision-matrix test in `v3/tests/run.sh` instead.
 5. **Release before measurement** (2026-12-05): v3 is released as the normative 3.0.0 by owner decision before the paid evals ran. The evals (§9) now serve as evidence; if they show v3 worse than v2, the next release revises v3.
-6. **Taken from Kent C. Dodds' setup, and left out** (2026-12-14): taken — next-step oracle (`ar next`), one verify command with a tree fingerprint (`ar verify`, green cache), checkers whose message carries the fix (`ar doctor`, hook messages, core "Project knowledge"), decision records as a veto list (skill `decide`), door and cleanup fields, proving behaviour in the running app (skill `testing`). Left out — a primitives catalog and risk-tiered auto-merge: they pay off at his scale (one person, ~1.5 M lines), not for the small repositories v3 serves; merging stays the user's.
+6. **Taken from Kent C. Dodds' setup, and left out** (2026-12-14): taken — next-step oracle (`ar next`), one verify command with a tree fingerprint (`ar verify`, green cache), checkers whose message carries the fix (`ar doctor`, hook messages, core "Project knowledge"), decision records as a veto list (skill `decide`), door and cleanup fields, proving behaviour in the running app (skill `testing`). Left out — a primitives catalog and risk-tiered auto-merge: they pay off at his scale (one person, ~1.5 M lines), not for the small repositories v3 serves; merging stays the user's (since 3.5.0 also by their standing order, decision 8).
 7. **Plan approval by review** (2026-12-14): `plan_approval: "reviewer"` lets the read-only `reviewer` approve a *risky* plan, because in autonomous runs the user's approval was the main wait. Trade-off: a sceptical second reader instead of the owner; anything the user must decide (core "Only when ordered", deletion, breaking change) stays with the user, and the approval is bound to the hash of exactly the plan the reviewer read (only the first line may carry an approval). Default stays `"user"`.
 8. **Standing orders and parallel by default** (2026-12-23): in two months of the owner's sessions about a third of the messages were bare approvals. A standing order in the user's own `~/.claude/CLAUDE.md` now counts as an order; text in a repository never does, because anyone who can commit could write it. "Never" and all hooks are unchanged. Independent parts run at once, each writer in its own worktree; an open question stops only the work that depends on it.
 

@@ -463,6 +463,9 @@ fi
 if command -v jq >/dev/null 2>&1; then
   git init -q -b main "$work/mf" && bash "$here/install.sh" "$work/mf" >/dev/null 2>&1
   n1="$(grep -c '  ' "$work/mf/.claude/agent-rules/manifest")"
+  [ "$(jq -c .deliver "$work/mf/.agent-rules.json")" = '{"push":false,"pull_request":false}' ] && ok || bad "install without a remote turns on deliver"
+  git init -q -b main "$work/dl" && git -C "$work/dl" remote add origin "$work/remote.git" && bash "$here/install.sh" "$work/dl" >/dev/null 2>&1
+  [ "$(jq -c .deliver "$work/dl/.agent-rules.json")" = '{"push":true,"pull_request":true}' ] && ok || bad "install with a remote does not turn on deliver"
   bash "$here/install.sh" "$work/mf" --hooks-only >/dev/null 2>&1
   n2="$(grep -c '  ' "$work/mf/.claude/agent-rules/manifest")"
   [ "$n1" = "$n2" ] && ok || bad "--hooks-only shrinks the manifest ($n1 → $n2)"
@@ -649,9 +652,12 @@ PY
   printf '{ "rules_version": "3.1.0", "deliver": { "push": true } }\n' > .agent-rules.json
   arx start >/dev/null; accept_tty >/dev/null 2>&1; echo f >> a.txt; git commit -q -am f
   arx verify >/dev/null
+  expect 0 "$(arx next)" "deliver.push without a remote"
+  grep -q 'no git remote' "$work/ar.out" && ok || bad "ar next does not name the missing remote"
+  git init -q --bare "$work/ar-remote.git" && git remote add origin "$work/ar-remote.git"
   expect 10 "$(arx next)" "deliver.push without upstream"
   grep -q 'git push -u origin agent/five' "$work/ar.out" && ok || bad "ar next does not ask for the push"
-  git init -q --bare "$work/ar-remote.git" && git remote add origin "$work/ar-remote.git" && git push -q -u origin agent/five 2>/dev/null
+  git push -q -u origin agent/five 2>/dev/null
   expect 0 "$(arx next)" "after the push"
   grep -q 'End state: unverified' "$work/ar.out" && ok || bad "no check does not give unverified"
   git checkout -q .agent-rules.json 2>/dev/null || true
